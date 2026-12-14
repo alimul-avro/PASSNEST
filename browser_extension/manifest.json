@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "PASSNEST Autofill",
+  "version": "0.3.0",
+  "description": "Offline-first credential autofill powered by your local PASSNEST desktop vault.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiE9tb7wXHCtecdnii9HQ5Wjp+CvMdQyW51gIjecyh4zQNhK5vmO1hCuBvbyMD+iSwLF6Yq3OU/RyVh+FSdH1e4Y6DuwpyI8qqUcms5JVZFi8g0gV+2D3IZb8jL7veZzVsnowLUkTpKN+qPg+NCdxGrsezCGcJdsJB+EsbqXsDKRHjsK1TCUPXgfu+5jLvaxT2sa0v5NcmNenIKSjDCGB8axCRPXK40KP+l2RDgh2VOXwfnuo8tJWQSwursAqx1FcG1mFCg6cv+CLSvwRnBl3bW3yjqLI8SCWlYMwoIJ+j3Rsa1QWCqQ3rOUkn5x8d1nULrK8HPNwVQcRgaxvtFCjAQIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "activeTab",
+    "tabs"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "PASSNEST Autofill",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

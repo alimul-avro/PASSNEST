@@ -1,0 +1,166 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'application/app_services.dart';
+import 'design/theme/app_theme.dart';
+import 'features/autofill/android_autofill_auth_screen.dart';
+import 'features/onboarding/onboarding_flow.dart';
+import 'features/shell/home_shell.dart';
+import 'features/unlock/unlock_screen.dart';
+import 'application/vault_session.dart';
+import 'design/brand/passnest_logo.dart';
+import 'design/theme/app_colors.dart';
+import 'core/constants/app_metrics.dart';
+
+/// Root widget. Owns the theme, the service scope and the vault gate.
+class PassNestApp extends StatefulWidget {
+  const PassNestApp({super.key, required this.services});
+
+  final AppServices services;
+
+  @override
+  State<PassNestApp> createState() => _PassNestAppState();
+}
+
+class _PassNestAppState extends State<PassNestApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.services.session.addListener(_handleSessionState);
+  }
+
+  @override
+  void dispose() {
+    widget.services.session.removeListener(_handleSessionState);
+    super.dispose();
+  }
+
+  /// On lock: dismiss every pushed route (record forms, detail pages, dialogs)
+  /// and clear the clipboard, so no previously displayed secret can remain
+  /// visible above the lock screen.
+  void _handleSessionState() {
+    if (widget.services.session.isUnlocked) {
+      return;
+    }
+    unawaited(widget.services.clipboard.clearNow());
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAndroidAutofillLaunch =
+        WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
+            '/autofill';
+    return AppScope(
+      services: widget.services,
+      child: AnimatedBuilder(
+        animation: widget.services.settings,
+        builder: (context, _) {
+          final settings = widget.services.settings;
+          return MaterialApp(
+            title: 'PASSNEST',
+            navigatorKey: _navigatorKey,
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: settings.themeMode,
+            home: isAndroidAutofillLaunch
+                ? const AndroidAutofillAuthScreen()
+                : const VaultGate(),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Switches between first-run setup, the lock screen and the vault.
+class VaultGate extends StatefulWidget {
+  const VaultGate({super.key});
+
+  @override
+  State<VaultGate> createState() => _VaultGateState();
+}
+
+class _VaultGateState extends State<VaultGate> {
+  @override
+  Widget build(BuildContext context) {
+    final services = AppScope.of(context);
+    return AnimatedBuilder(
+      animation: services.session,
+      builder: (context, _) {
+        final session = services.session;
+        switch (session.state) {
+          case VaultState.initializing:
+            return const _SplashScreen(message: 'Opening your vault…');
+          case VaultState.needsSetup:
+            return const OnboardingFlow();
+          case VaultState.locked:
+            return const UnlockScreen();
+          case VaultState.unlocked:
+            return Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => services.autoLock.registerActivity(),
+              onPointerSignal: (_) => services.autoLock.registerActivity(),
+              child: const HomeShell(),
+            );
+        }
+      },
+    );
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Scaffold(
+      backgroundColor: colors.background,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const PassNestMark(size: 64),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'PASSNEST',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    letterSpacing: 2.4,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              AppServices.tagline,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: colors.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              message,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: colors.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

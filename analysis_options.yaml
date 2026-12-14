@@ -1,0 +1,20 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    avoid_print: error
+    invalid_use_of_visible_for_testing_member: error
+  exclude:
+    - build/**
+    - dist/**
+    - .dart_tool/**
+    - android/**
+    - windows/**
+
+linter:
+  rules:
+    avoid_print: true
+    prefer_final_locals: true
+    always_declare_return_types: true
+    unawaited_futures: true
+    avoid_dynamic_calls: false

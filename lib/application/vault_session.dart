@@ -1,0 +1,601 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/errors/app_exception.dart';
+import '../core/security/safe_logger.dart';
+import '../core/security/secret_bytes.dart';
+import '../core/utils/canonical_json.dart';
+import '../crypto/crypto_constants.dart';
+import '../crypto/key_comparison.dart';
+import '../crypto/kdf_parameters.dart';
+import '../crypto/vault_crypto_engine.dart';
+import '../data/encrypted_vault_file.dart';
+import '../data/secure_key_store.dart';
+import '../data/vault_storage.dart';
+import '../domain/models/vault_document.dart';
+import 'auth_service.dart';
+
+enum VaultState {
+  initializing,
+  needsSetup,
+  locked,
+  unlocked,
+}
+
+/// Owns the in-memory vault key and the decrypted document.
+///
+/// Security invariants:
+///  * The master passphrase is only ever a method argument. It is never stored
+///    in a field, a preference, a log line, or an exception.
+///  * The derived KEK is wiped immediately after wrapping/unwrapping.
+///  * The data key lives in a [SecretBytes] buffer and is zeroed on lock.
+///  * Locking drops the decrypted document, so no password remains reachable
+///    behind the lock screen.
+class VaultSession extends ChangeNotifier {
+  VaultSession({
+    required VaultStorage storage,
+    required VaultCryptoEngine cryptoEngine,
+    required AuthService authService,
+    required SecureKeyStore secureKeyStore,
+    DateTime Function()? clock,
+  })  : _storage = storage,
+        _cryptoEngine = cryptoEngine,
+        _authService = authService,
+        _secureKeyStore = secureKeyStore,
+        _clock = clock ?? DateTime.now;
+
+  final VaultStorage _storage;
+  final VaultCryptoEngine _cryptoEngine;
+  final AuthService _authService;
+  final SecureKeyStore _secureKeyStore;
+  final DateTime Function() _clock;
+
+  VaultState _state = VaultState.initializing;
+  VaultDocument? _document;
+  SecretBytes? _dataKey;
+  EncryptedVaultFile? _file;
+  DateTime? _lastActivity;
+  bool _recoveredFromBackup = false;
+  bool _busy = false;
+
+  VaultState get state => _state;
+  bool get isUnlocked => _state == VaultState.unlocked;
+  bool get needsSetup => _state == VaultState.needsSetup;
+  bool get isInitializing => _state == VaultState.initializing;
+  bool get isBusy => _busy;
+
+  VaultDocument? get documentOrNull => _document;
+  EncryptedVaultFile? get encryptedFile => _file;
+  KdfParameters? get kdfParameters => _file?.kdf;
+  DateTime? get lastActivity => _lastActivity;
+  bool get recoveredFromBackup => _recoveredFromBackup;
+  int get failedAttempts => _authService.failedAttempts;
+
+  String get vaultPathLabel => _storage.vaultFile.path;
+
+  VaultDocument requireDocument() {
+    final document = _document;
+    if (document == null) {
+      throw const VaultLockedException();
+    }
+    return document;
+  }
+
+  SecretBytes requireDataKey() {
+    final key = _dataKey;
+    if (key == null || key.isDestroyed) {
+      throw const VaultLockedException();
+    }
+    return key;
+  }
+
+  Future<VaultStorageInfo?> storageInfo() => _storage.info();
+
+  /// Determines whether a vault exists. Also trusted-device state is not read
+  /// here: biometric availability is queried by the unlock screen.
+  Future<void> initialize() async {
+    _setBusy(true);
+    try {
+      // `.bak` counts as an existing vault: it is the intact previous file
+      // after an interrupted write, and must never be overwritten by setup.
+      final exists = await _storage.hasAnyVaultFile();
+      _state = exists ? VaultState.locked : VaultState.needsSetup;
+      _recoveredFromBackup = false;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Creates the first vault. Fails if a vault already exists so an existing
+  /// vault can never be overwritten by the onboarding flow.
+  Future<void> createVault(String passphrase) async {
+    if (await _storage.hasAnyVaultFile()) {
+      _state = VaultState.locked;
+      notifyListeners();
+      throw const AppException(
+        AppErrorCode.validation,
+        'A vault already exists on this device. Unlock it instead.',
+      );
+    }
+    final assessment = _authService.assess(passphrase);
+    if (!assessment.isValid) {
+      throw ValidationException(assessment.blockingError!);
+    }
+    _setBusy(true);
+    final kdf = _cryptoEngine.newVaultKdfParameters();
+    Uint8List? keyEncryptionKey;
+    Uint8List? dataKey;
+    try {
+      keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+        passphrase: passphrase,
+        parameters: kdf,
+      );
+      dataKey = _cryptoEngine.generateDataKey();
+      final wrapped = await _cryptoEngine.wrapDataKey(
+        keyEncryptionKey: keyEncryptionKey,
+        dataKey: dataKey,
+        associatedData: EncryptedVaultFile.keyWrapAssociatedDataFor(kdf),
+      );
+      final document = VaultDocument.empty();
+      final payload = await _encryptDocument(
+        document: document,
+        dataKey: dataKey,
+        kdf: kdf,
+        writeCounter: 0,
+      );
+      final file = EncryptedVaultFile(
+        schemaVersion: VaultDocument.currentSchemaVersion,
+        writeCounter: 0,
+        kdf: kdf,
+        wrappedKey: wrapped,
+        payload: payload,
+      );
+      await _storage.writeBytes(file.toBytes());
+      _installUnlocked(file: file, document: document, dataKey: dataKey);
+      SafeLogger.debugEvent('vault_created');
+    } finally {
+      if (keyEncryptionKey != null) {
+        wipeBytes(keyEncryptionKey);
+      }
+      if (dataKey != null && !_isInstalledDataKey(dataKey)) {
+        wipeBytes(dataKey);
+      }
+      _setBusy(false);
+    }
+  }
+
+  /// Unlocks with the master passphrase.
+  ///
+  /// The `.bak` file is only consulted after the primary file fails to parse,
+  /// never as a way to bypass authentication. A recovered backup is written
+  /// back as the primary vault so the next launch starts healthy.
+  Future<void> unlock(String passphrase) async {
+    if (passphrase.isEmpty) {
+      throw const InvalidPassphraseException('Enter your master passphrase.');
+    }
+    await _authService.enforceThrottle();
+    _setBusy(true);
+    try {
+      await _openWithPassphrase(passphrase);
+      await _authService.recordSuccess();
+      _state = VaultState.unlocked;
+    } on InvalidPassphraseException {
+      await _authService.recordFailure();
+      _state = VaultState.locked;
+      rethrow;
+    } finally {
+      _setBusy(false);
+      notifyListeners();
+    }
+  }
+
+  Future<EncryptedVaultFile> _openWithPassphrase(String passphrase) async {
+    _recoveredFromBackup = false;
+    final candidates = await _storage.loadCandidates();
+    if (candidates.isEmpty) {
+      _state = VaultState.needsSetup;
+      throw const AppException(
+        AppErrorCode.noVault,
+        'No vault was found on this device. Create one to get started.',
+      );
+    }
+
+    Object? lastFormatError;
+    for (final candidate in candidates) {
+      EncryptedVaultFile file;
+      try {
+        file = EncryptedVaultFile.parse(candidate.bytes);
+      } catch (error) {
+        lastFormatError = error;
+        continue;
+      }
+      final keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+        passphrase: passphrase,
+        parameters: file.kdf,
+      );
+      Uint8List dataKey;
+      try {
+        dataKey = await _cryptoEngine.unwrapDataKey(
+          keyEncryptionKey: keyEncryptionKey,
+          wrappedKey: file.wrappedKey,
+          associatedData: file.keyWrapAssociatedData,
+        );
+      } finally {
+        wipeBytes(keyEncryptionKey);
+      }
+
+      final document = await _decryptDocument(document: file, dataKey: dataKey);
+      if (candidate.isBackup) {
+        // The authenticated backup copy is valid: promote it to the primary
+        // file so the vault heals, and tell the user what happened.
+        await _storage.writeBytes(file.toBytes());
+        _recoveredFromBackup = true;
+        SafeLogger.debugEvent('vault_recovered_from_backup_copy');
+      }
+      _installUnlocked(file: file, document: document, dataKey: dataKey);
+      return file;
+    }
+
+    if (lastFormatError != null) {
+      _state = VaultState.locked;
+      throw const CorruptedVaultException(
+        'The vault file is damaged and no usable backup copy was found. Restore an encrypted backup to continue.',
+      );
+    }
+    throw const InvalidPassphraseException();
+  }
+
+  /// Unlocks with the OS-protected device key after a biometric success.
+  ///
+  /// If the stored key no longer opens the vault (changed enrollment, restored
+  /// vault, deleted keystore entry), the enrollment is removed and the user is
+  /// sent back to the master passphrase. Authentication is never bypassed.
+  Future<void> unlockWithDeviceKey(Uint8List deviceKey) async {
+    _setBusy(true);
+    try {
+      final candidates = await _storage.loadCandidates();
+      for (final candidate in candidates) {
+        EncryptedVaultFile file;
+        try {
+          file = EncryptedVaultFile.parse(candidate.bytes);
+        } catch (_) {
+          continue;
+        }
+        try {
+          final document =
+              await _decryptDocument(document: file, dataKey: deviceKey);
+          final keyCopy = Uint8List.fromList(deviceKey);
+          _installUnlocked(file: file, document: document, dataKey: keyCopy);
+          _recoveredFromBackup = false;
+          await _authService.recordSuccess();
+          return;
+        } on AuthenticationFailedException {
+          continue;
+        } on CorruptedVaultException {
+          continue;
+        }
+      }
+      await _secureKeyStore.deleteDeviceKey();
+      _state = VaultState.locked;
+      throw const BiometricFailedException(
+        'The saved biometric key no longer matches this vault. Unlock with your master passphrase, then enable biometric unlock again.',
+      );
+    } finally {
+      _setBusy(false);
+      notifyListeners();
+    }
+  }
+
+  Future<EncryptedPayload> _encryptDocument({
+    required VaultDocument document,
+    required Uint8List dataKey,
+    required KdfParameters kdf,
+    required int writeCounter,
+  }) async {
+    final plaintext = Uint8List.fromList(
+      utf8.encode(canonicalJson(document.toJson())),
+    );
+    try {
+      return await _cryptoEngine.encryptPayload(
+        dataKey: dataKey,
+        plaintext: plaintext,
+        associatedData: EncryptedVaultFile.payloadAssociatedDataFor(
+          kdf: kdf,
+          schemaVersion: VaultDocument.currentSchemaVersion,
+          writeCounter: writeCounter,
+        ),
+      );
+    } finally {
+      wipeBytes(plaintext);
+    }
+  }
+
+  Future<VaultDocument> _decryptDocument({
+    required EncryptedVaultFile document,
+    required Uint8List dataKey,
+  }) async {
+    final plaintext = await _cryptoEngine.decryptPayload(
+      dataKey: dataKey,
+      payload: document.payload,
+      associatedData: document.payloadAssociatedData,
+    );
+    try {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(utf8.decode(plaintext));
+      } on FormatException {
+        throw const CorruptedVaultException(
+            'The decrypted vault contents are not readable.');
+      }
+      return VaultDocument.fromJson(decoded);
+    } finally {
+      wipeBytes(plaintext);
+    }
+  }
+
+  /// Re-encrypts the current document and writes it atomically.
+  ///
+  /// Every write uses a fresh nonce and increments the authenticated write
+  /// counter. If the write fails, the in-memory document is kept so the user
+  /// can retry, and the error is surfaced by the caller.
+  Future<void> persist() async {
+    final document = requireDocument();
+    final key = requireDataKey();
+    final current = _file;
+    if (current == null) {
+      throw const VaultLockedException();
+    }
+    final nextCounter = current.writeCounter + 1;
+    if (nextCounter > CryptoConstants.maxWritesPerDataKey) {
+      throw const AppException(
+        AppErrorCode.storage,
+        'This vault has reached its write limit. Export an encrypted backup and restore it to continue safely.',
+      );
+    }
+    document.updatedAt = _clock().toUtc();
+    final payload = await _encryptDocument(
+      document: document,
+      dataKey: key.bytes,
+      kdf: current.kdf,
+      writeCounter: nextCounter,
+    );
+    final next = current.copyWith(
+      schemaVersion: VaultDocument.currentSchemaVersion,
+      writeCounter: nextCounter,
+      payload: payload,
+    );
+    await _storage.writeBytes(next.toBytes());
+    _file = next;
+  }
+
+  /// Replaces the vault contents (used by restore) and persists immediately.
+  Future<void> replaceDocument(VaultDocument document) async {
+    requireDataKey();
+    if (!isUnlocked) {
+      throw const VaultLockedException();
+    }
+    _document = document;
+    await persist();
+    notifyListeners();
+  }
+
+  /// Creates a new vault directly from restored contents.
+  ///
+  /// [replaceExisting] is used only from the lock screen recovery flow, where
+  /// the user has explicitly confirmed replacing an unreachable vault. The
+  /// previous file is kept as `.bak` by the atomic writer, so an interrupted
+  /// restore still leaves a recoverable file.
+  Future<void> createVaultFromRestore({
+    required String masterPassphrase,
+    required VaultDocument document,
+    bool replaceExisting = false,
+  }) async {
+    if (!replaceExisting && await _storage.hasAnyVaultFile()) {
+      throw const AppException(
+        AppErrorCode.validation,
+        'A vault already exists on this device. Unlock it before restoring.',
+      );
+    }
+    final assessment = _authService.assess(masterPassphrase);
+    if (!assessment.isValid) {
+      throw ValidationException(assessment.blockingError!);
+    }
+    _setBusy(true);
+    final kdf = _cryptoEngine.newVaultKdfParameters();
+    Uint8List? keyEncryptionKey;
+    Uint8List? dataKey;
+    try {
+      keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+        passphrase: masterPassphrase,
+        parameters: kdf,
+      );
+      dataKey = _cryptoEngine.generateDataKey();
+      final wrapped = await _cryptoEngine.wrapDataKey(
+        keyEncryptionKey: keyEncryptionKey,
+        dataKey: dataKey,
+        associatedData: EncryptedVaultFile.keyWrapAssociatedDataFor(kdf),
+      );
+      final payload = await _encryptDocument(
+        document: document,
+        dataKey: dataKey,
+        kdf: kdf,
+        writeCounter: 0,
+      );
+      final file = EncryptedVaultFile(
+        schemaVersion: VaultDocument.currentSchemaVersion,
+        writeCounter: 0,
+        kdf: kdf,
+        wrappedKey: wrapped,
+        payload: payload,
+      );
+      await _storage.writeBytes(file.toBytes());
+      _installUnlocked(file: file, document: document, dataKey: dataKey);
+    } finally {
+      if (keyEncryptionKey != null) {
+        wipeBytes(keyEncryptionKey);
+      }
+      if (dataKey != null && !_isInstalledDataKey(dataKey)) {
+        wipeBytes(dataKey);
+      }
+      _setBusy(false);
+    }
+  }
+
+  /// Verifies the current master passphrase without changing anything.
+  /// Used before destructive operations and before changing the passphrase.
+  Future<bool> verifyPassphrase(String passphrase) async {
+    final current = _file;
+    final key = requireDataKey();
+    if (current == null) {
+      throw const VaultLockedException();
+    }
+    final keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+      passphrase: passphrase,
+      parameters: current.kdf,
+    );
+    try {
+      final candidate = await _cryptoEngine.unwrapDataKey(
+        keyEncryptionKey: keyEncryptionKey,
+        wrappedKey: current.wrappedKey,
+        associatedData: current.keyWrapAssociatedData,
+      );
+      final matches = constantTimeEquals(candidate, key.bytes);
+      wipeBytes(candidate);
+      return matches;
+    } on InvalidPassphraseException {
+      return false;
+    } finally {
+      wipeBytes(keyEncryptionKey);
+    }
+  }
+
+  /// Re-wraps the existing data key under a new passphrase and a fresh salt.
+  /// The vault contents are re-encrypted because the KDF parameters are
+  /// authenticated as part of the payload associated data.
+  Future<void> changeMasterPassphrase({
+    required String currentPassphrase,
+    required String newPassphrase,
+  }) async {
+    final assessment = _authService.assess(newPassphrase);
+    if (!assessment.isValid) {
+      throw ValidationException(assessment.blockingError!);
+    }
+    final verified = await verifyPassphrase(currentPassphrase);
+    if (!verified) {
+      await _authService.recordFailure();
+      throw const InvalidPassphraseException(
+          'The current master passphrase is not correct.');
+    }
+    final document = requireDocument();
+    final key = requireDataKey();
+    final current = _file;
+    if (current == null) {
+      throw const VaultLockedException();
+    }
+    _setBusy(true);
+    final kdf = _cryptoEngine.newVaultKdfParameters();
+    Uint8List? keyEncryptionKey;
+    try {
+      keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+        passphrase: newPassphrase,
+        parameters: kdf,
+      );
+      final wrapped = await _cryptoEngine.wrapDataKey(
+        keyEncryptionKey: keyEncryptionKey,
+        dataKey: key.bytes,
+        associatedData: EncryptedVaultFile.keyWrapAssociatedDataFor(kdf),
+      );
+      final nextCounter = current.writeCounter + 1;
+      final payload = await _encryptDocument(
+        document: document,
+        dataKey: key.bytes,
+        kdf: kdf,
+        writeCounter: nextCounter,
+      );
+      final next = EncryptedVaultFile(
+        schemaVersion: VaultDocument.currentSchemaVersion,
+        writeCounter: nextCounter,
+        kdf: kdf,
+        wrappedKey: wrapped,
+        payload: payload,
+      );
+      await _storage.writeBytes(next.toBytes());
+      _file = next;
+      await _authService.recordSuccess();
+      notifyListeners();
+    } finally {
+      if (keyEncryptionKey != null) {
+        wipeBytes(keyEncryptionKey);
+      }
+      _setBusy(false);
+    }
+  }
+
+  void markActivity() {
+    if (!isUnlocked) {
+      return;
+    }
+    _lastActivity = _clock();
+  }
+
+  /// Clears all sensitive in-memory state. Safe to call repeatedly.
+  void lock() {
+    if (_state == VaultState.unlocked) {
+      SafeLogger.securityEvent('vault_locked');
+    }
+    _document = null;
+    _dataKey?.destroy();
+    _dataKey = null;
+    _file = null;
+    _lastActivity = null;
+    _recoveredFromBackup = false;
+    if (_state != VaultState.needsSetup && _state != VaultState.initializing) {
+      _state = VaultState.locked;
+    }
+    notifyListeners();
+  }
+
+  /// Removes the vault from this device. Requires an unlocked vault so a
+  /// bystander cannot delete the vault from the lock screen.
+  Future<void> deleteVault() async {
+    if (!isUnlocked) {
+      throw const VaultLockedException();
+    }
+    await _storage.deleteVault();
+    await _secureKeyStore.deleteDeviceKey();
+    lock();
+    _state = VaultState.needsSetup;
+    notifyListeners();
+  }
+
+  void _installUnlocked({
+    required EncryptedVaultFile file,
+    required VaultDocument document,
+    required Uint8List dataKey,
+  }) {
+    _file = file;
+    _document = document;
+    _dataKey?.destroy();
+    _dataKey = SecretBytes(dataKey);
+    _state = VaultState.unlocked;
+    _lastActivity = _clock();
+    notifyListeners();
+  }
+
+  bool _isInstalledDataKey(Uint8List candidate) =>
+      _dataKey != null && identical(_dataKey!.bytes, candidate);
+
+  void _setBusy(bool value) {
+    _busy = value;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _dataKey?.destroy();
+    _dataKey = null;
+    _document = null;
+    super.dispose();
+  }
+}

@@ -1,0 +1,64 @@
+name: passnest
+description: >-
+  PASSNEST - Your Passwords. Your Privacy. Your Nest.
+  An offline-first, privacy-focused password manager for Windows and Android.
+publish_to: 'none'
+version: 0.3.0+3
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+# --- Dependency policy (see DEPENDENCIES.md) --------------------------------
+# Every runtime dependency below is either a pure-Dart package or a local
+# platform plugin. None of them performs network I/O in normal operation.
+# No analytics, advertising, crash-reporting or telemetry packages are allowed.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Cryptography: Argon2id KDF + AES-256-GCM AEAD (pure Dart, all platforms).
+  cryptography: ^2.7.0
+  # SHA-256 / HMAC helpers for backup fingerprints and format digests.
+  crypto: ^3.0.3
+
+  # Native biometric prompt: Android BiometricPrompt, Windows Hello.
+  local_auth: ^2.3.0
+  # OS keystore / DPAPI backed secret storage for the device-bound vault key.
+  flutter_secure_storage: ^9.2.2
+
+  # Local file system locations (no network).
+  path_provider: ^2.1.4
+  # Non-sensitive UI preferences only (theme, timeouts, generator defaults).
+  shared_preferences: ^2.3.2
+  # Local file picker for encrypted backup files only.
+  file_picker: ^8.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  # Fonts are bundled so the application never downloads typefaces at runtime.
+  # If these files are absent, see BUILD_INSTRUCTIONS.md (fonts step) before
+  # running `flutter pub get`; the declarations must match the files exactly.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500

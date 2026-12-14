@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PASSNEST Autofill</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="PASSNEST" class="logo" />
+      <div>
+        <div class="brand-name">PASSNEST</div>
+        <div class="brand-sub">Offline Autofill</div>
+      </div>
+    </div>
+    <span id="statusBadge" class="badge badge-muted">Checking…</span>
+  </header>
+
+  <section class="site-bar">
+    <span class="site-label">Active site</span>
+    <span id="siteHost" class="site-host">—</span>
+  </section>
+
+  <main id="content" class="content">
+    <div class="empty">Connecting to local PASSNEST desktop app…</div>
+  </main>
+
+  <div id="feedback" class="feedback hidden"></div>
+
+  <footer class="footer">
+    <span>Local Native Messaging · Zero cloud</span>
+    <button id="refreshBtn" class="link-btn" type="button">Refresh</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<!--
+  Debug-only manifest.
+  Flutter's Dart VM service uses a localhost socket during development, which
+  requires INTERNET. This permission exists ONLY in debug builds and is absent
+  from profile and release manifests. Verify with:
+      aapt dump permissions build/app/outputs/flutter-apk/app-release.apk
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

@@ -1,0 +1,68 @@
+# KNOWN LIMITATIONS — STEP 3
+
+These are real, current limitations. None of them is a claim that something works.
+
+## Security / cryptography
+
+1. **No independent audit.** PASSNEST has not been audited, certified or penetration-tested by a
+   third party. Nothing in the app or docs claims otherwise.
+2. **Biometrics release the vault data key.** The OS-protected store holds the data key itself
+   (DPAPI on Windows, Keystore-backed EncryptedSharedPreferences on Android). A successful OS prompt
+   returns the raw key. Biometrics therefore do not add cryptographic strength against an attacker
+   who controls the OS account; they replace typing the passphrase.
+3. **Best-effort memory zeroization.** Dart cannot guarantee that VM/GC copies of key material are
+   wiped. Buffers we own are zeroed; that is a reduction in exposure window, not a guarantee.
+4. **Argon2id is pure Dart.** 19 MiB / t=2 / p=1 takes roughly 0.5–3 s on mid-range phones. This is
+   intentional and was **not benchmarked on the test device** in this step.
+5. **Unlock throttling is advisory.** Failed attempts are counted in preferences with an exponential
+   cooldown after 3 failures. Anyone with file access can edit preferences, so this slows casual
+   guessing, not an offline attacker with the vault file (Argon2id is the real defence).
+
+## Platform
+
+6. **Android `minSdk` is effectively 24**, although 23 is declared: a plugin raises the merged
+   minimum. Devices on API 23 cannot install the APK.
+7. **Release APK is signed with the debug keystore.** It installs and runs, but it is not a
+   distributable, updatable release build. See `BUILD_INSTRUCTIONS.md` §6 for signing.
+8. **Windows Hello may accept a PIN** (the Windows plugin ignores `biometricOnly`). The UI states
+   this instead of claiming fingerprint-only behaviour.
+9. **No native Windows session-lock hook.** Locking relies on lifecycle signals plus elapsed time on
+   resume. Covered by tests at the logic level, not by a real Windows session lock.
+10. **Clipboard clearing is best effort.** Once a value reaches the OS clipboard, third-party
+    clipboard managers and keyboard utilities may retain it. PASSNEST clears only values it copied
+    and only if they are still present.
+11. **No installer for Windows.** Ship the whole `Release` folder (EXE + DLLs + `data\`).
+12. **Launcher icon.** Android uses a vector drawable; the Windows `.ico` is the default Flutter
+    icon.
+
+## Build environment
+
+13. **Toolchain is pinned forward.** Gradle 9.5.0 / AGP 9.3.1 / Kotlin 2.4.20 / compileSdk 36 are
+    required by Flutter 3.50. An older Flutter SDK will reject these versions, and a newer one may
+    require higher ones. `BUILD_INSTRUCTIONS.md` states the pairing.
+14. **Gradle builds need headroom.** With ~2 GB of free RAM the daemon can crash; the committed
+    settings are deliberately modest (`-Xmx2048m`, 2 workers, Kotlin in process).
+15. **Kotlin incremental compilation is disabled** (`kotlin.incremental=false`) because it failed on
+    Windows. Builds are slower but deterministic.
+16. **Flutter 3.50 deprecation notices** (64 info-level, `package:flutter/material.dart` →
+    `material_ui`). Not errors; migrating raises the minimum Flutter version.
+
+## Verification gaps (honest)
+
+17. **No full UI automation.** Buttons, dialogs, keyboard shortcuts, window resizing, light theme and
+    every screen's layout were **not** exercised. Visual checks covered onboarding and the
+    master-passphrase form only.
+18. **No device-to-device backup test.** Windows→Android and Android→Windows restores were not
+    performed. The format is identical by construction and covered by codec tests.
+19. **No biometric prompt executed** on either platform (needs a live OS prompt).
+20. **No network-disabled runtime test**; the absence of network code is proven from source,
+    dependencies and the release manifest.
+21. **No Argon2id timing measurement** on the target phone.
+
+## Product
+
+22. **No passphrase reset and no recovery key.** By design. An encrypted backup plus its passphrase
+    is the only recovery path.
+23. **No sync, no cloud, no multi-device merge.** Moving data means exporting and restoring backups.
+24. **Custom fields, tags and categories are local to a vault** and travel in backups; there is no
+    schema migration beyond rejecting newer schemas.

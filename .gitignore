@@ -1,0 +1,48 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+
+# Platform generated files
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/key.properties
+*.jks
+*.keystore
+
+# JVM crash dumps produced by a Gradle/Kotlin daemon during a build
+android/hs_err_pid*.log
+*.log
+
+# Local QA evidence (screenshots, throwaway scripts)
+.qa/
+
+windows/flutter/ephemeral/
+windows/runner/Release/
+windows/runner/Debug/
+windows/runner/x64/
+
+# Local authoring toolchain and packaging output
+.tooling/
+dist/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Never commit signing material, secrets, or real vault/backup files
+secrets/
+*.env
+*.pnvault
+*.pnvault.tmp-*
+*.vault

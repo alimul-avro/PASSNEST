@@ -1,0 +1,34 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+
+// Some plugins still declare an older compileSdk than the newest AndroidX
+// artifacts require (file_picker 8.x compiles against 34, while
+// flutter_plugin_android_lifecycle now requires 36). Raising compileSdk for
+// every Android module keeps the build consistent without patching plugin
+// sources. This must be registered before the projects are evaluated below.
+subprojects {
+    afterEvaluate { project ->
+        if (project.hasProperty("android")) {
+            project.android {
+                compileSdk = 36
+            }
+        }
+    }
+}
+
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
