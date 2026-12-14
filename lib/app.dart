@@ -12,6 +12,7 @@ import 'application/vault_session.dart';
 import 'design/brand/passnest_logo.dart';
 import 'design/theme/app_colors.dart';
 import 'core/constants/app_metrics.dart';
+import 'core/services/github_update_service.dart';
 
 /// Root widget. Owns the theme, the service scope and the vault gate.
 class PassNestApp extends StatefulWidget {
@@ -70,6 +71,11 @@ class _PassNestAppState extends State<PassNestApp> {
             home: isAndroidAutofillLaunch
                 ? const AndroidAutofillAuthScreen()
                 : const VaultGate(),
+            builder: (context, child) => AutoUpdateGate(
+              repoName: 'PASSNEST',
+              currentVersion: '1.0.0',
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
       ),
