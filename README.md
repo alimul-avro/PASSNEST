@@ -17,7 +17,7 @@
   <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=latest%20release&color=0E8A7E" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows%20Desktop%20%7C%20Android-0E8A7E?style=flat-square&logo=flutter&logoColor=white" alt="Windows Desktop and Android">
   <img src="https://img.shields.io/badge/Argon2id%20%2B%20AES--256--GCM-0F1E2E?style=flat-square&logo=letsencrypt&logoColor=white" alt="Argon2id and AES-256-GCM encryption">
-  <img src="https://img.shields.io/badge/Tests-150%20passing-16A34A?style=flat-square" alt="150 tests passing">
+  <img src="https://img.shields.io/badge/Tests-175%20passing-16A34A?style=flat-square" alt="175 tests passing">
   <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter 3.50">
   <img src="https://img.shields.io/badge/Offline--first-no%20telemetry-0F1E2E?style=flat-square" alt="Offline-first, no telemetry">
 </p>
@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id + AES-256-GCM &nbsp;·&nbsp; 150 tests passing</sub>
+  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id + AES-256-GCM &nbsp;·&nbsp; 175 tests passing</sub>
 </p>
 
 ---
@@ -83,7 +83,7 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 - **Six record types in one place.** Passwords, secure notes, identification, recovery codes, Wi-Fi and software licenses.
 - **A generator that does the hard part.** Password and passphrase modes with length, character sets, ambiguous-character filtering, excluded and additional characters, strength scoring and entropy feedback.
 - **Bring your passwords with you.** Import from Chrome, Edge, Firefox, Brave or Opera exports, or any CSV. Eleven formats are auto-detected, duplicates can be skipped, kept, updated or confirmed one by one, and imports commit to the encrypted vault in one atomic batch.
-- **Autofill where you type.** A browser extension, Android Autofill service support and a Windows autofill setup guide, backed by a shared matching engine.
+- **Autofill where you type.** A browser extension live-verified in Microsoft Edge and Brave (Chrome and Firefox extension runs are not tested yet), an Android Autofill service that is built and manifest-verified (on-device execution not tested yet), and a Windows autofill setup guide — all backed by a shared matching engine.
 - **Portable encrypted backups.** Move your vault between Windows and Android with an encrypted backup file and a validated restore flow.
 - **Private by construction.** No account, cloud sync, server, telemetry, analytics or ads. The Android main manifest requests no `INTERNET` permission, and an offline-policy test enforces these rules on every run.
 - **Made for daily use.** Light, dark and system themes, auto-lock, clipboard protection, optional biometric unlock, and automatic GitHub Releases updates on Windows (v1.0.1+).
@@ -92,10 +92,10 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 
 | | Windows Desktop | Android |
 | --- | --- | --- |
-| Package | Portable zip on GitHub Releases | Build from source (Flutter) |
+| Package | Portable zip on GitHub Releases | Flutter source build (release APK built at 56.4 MB) |
 | Vault | Encrypted local vault file | Encrypted local vault file |
 | Unlock | Master passphrase (+ optional biometrics) | Master passphrase (+ optional biometrics) |
-| Autofill | Browser extension + Windows setup guide | Android Autofill service |
+| Autofill | Browser extension + Windows setup guide (Edge and Brave verified) | Android Autofill service (implemented; on-device run not tested) |
 | Backup | Portable encrypted backup | Portable encrypted backup |
 | Updates | Built-in GitHub updater (v1.0.1+) | Rebuild and reinstall |
 
@@ -103,15 +103,18 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 
 ## Project status
 
+Current status is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) (Step 4, v0.3.0).
+
 | Check | Result |
 | --- | --- |
-| Automated tests | **150 passing, 0 failed** on Flutter 3.50.0 |
+| Automated tests | **175 passing, 0 failed** on Flutter 3.50.0 (150 baseline + 25 new import, autofill and IPC tests) |
 | Static analysis | 0 errors, 0 warnings |
-| Windows release build | Built and launched |
-| Android release build | Built, installed and launched on Android 16 (arm64) |
+| Windows release build | Built `passnest.exe` and `passnest_nmh.exe`; multi-resolution app icon embedded |
+| Browser extension & native messaging | Live-verified in Microsoft Edge and Brave, plus live Named Pipe security tests. Chrome and Firefox extension runs: **not tested** |
+| Android release build | Release APK built (56.4 MB, universal); manifest audit confirmed `PassNestAutofillService`, `BIND_AUTOFILL_SERVICE`, `USE_BIOMETRIC` and **no `INTERNET`**. On-device Android Autofill execution: **not tested** |
 | Security review | Source-level review plus executed tests; not an independent audit |
 
-See [TEST_RESULTS.md](TEST_RESULTS.md), [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the exact scope.
+See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [TEST_RESULTS.md](TEST_RESULTS.md) (Step 3 baseline), [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the exact scope.
 
 ---
 
@@ -119,6 +122,7 @@ See [TEST_RESULTS.md](TEST_RESULTS.md), [VERIFICATION_REPORT.md](VERIFICATION_RE
 
 | Guide | What it covers |
 | --- | --- |
+| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Current verification matrix: what ran, what passed and what was not tested |
 | [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Scope, workflows and acceptance criteria |
 | [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) | Key hierarchy, algorithms and on-disk formats |
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Assets, adversaries, mitigations and residual risk |
@@ -128,7 +132,7 @@ See [TEST_RESULTS.md](TEST_RESULTS.md), [VERIFICATION_REPORT.md](VERIFICATION_RE
 | [IMPORT_FEATURE_GUIDE.md](IMPORT_FEATURE_GUIDE.md) · [CSV_FORMAT_COMPATIBILITY.md](CSV_FORMAT_COMPATIBILITY.md) | Browser and CSV import |
 | [UI_UX_SPECIFICATION.md](UI_UX_SPECIFICATION.md) | Brand tokens, layouts and screen inventory |
 | [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) | Build, signing and release steps |
-| [TEST_RESULTS.md](TEST_RESULTS.md) · [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | What ran, what passed and what is not covered |
+| [TEST_RESULTS.md](TEST_RESULTS.md) · [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | Step 3 baseline results, verification commands and known limits |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each step |
 
 ---
