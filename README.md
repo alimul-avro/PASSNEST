@@ -1,49 +1,143 @@
-# PASSNEST
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/alimul-avro/PASSNEST/main/docs/branding/passnest-logo.png">
+    <img src="https://raw.githubusercontent.com/alimul-avro/PASSNEST/main/docs/branding/passnest-logo.png" width="112" alt="PASSNEST logo">
+  </picture>
+</p>
 
-**Your Passwords. Your Privacy. Your Nest.**
+<h1 align="center">PASSNEST</h1>
 
-PASSNEST is an offline-first, privacy-focused password manager for **Windows Desktop** and
-**Android**. It keeps passwords, secure notes, identification details, recovery codes, Wi-Fi
-credentials and software licenses in one encrypted vault that never leaves the device.
+<p align="center">
+  <strong>Your Passwords. Your Privacy. Your Nest.</strong><br>
+  An offline-first, encrypted password manager for <strong>Windows Desktop</strong> and <strong>Android</strong>, with browser-extension autofill.<br>
+  No account. No cloud. No telemetry. One vault that stays on your device.
+</p>
 
-- No account, no cloud sync, no server, no telemetry, no analytics, no ads.
-- Argon2id key derivation, AES-256-GCM authenticated encryption.
-- Portable encrypted backups for moving between Windows and Android.
-- Light, dark and system themes following the PASSNEST brand system.
+<p align="center">
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=latest%20release&color=0E8A7E" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows%20Desktop%20%7C%20Android-0E8A7E?style=flat-square&logo=flutter&logoColor=white" alt="Windows Desktop and Android">
+  <img src="https://img.shields.io/badge/Argon2id%20%2B%20AES--256--GCM-0F1E2E?style=flat-square&logo=letsencrypt&logoColor=white" alt="Argon2id and AES-256-GCM encryption">
+  <img src="https://img.shields.io/badge/Tests-150%20passing-16A34A?style=flat-square" alt="150 tests passing">
+  <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter 3.50">
+  <img src="https://img.shields.io/badge/Offline--first-no%20telemetry-0F1E2E?style=flat-square" alt="Offline-first, no telemetry">
+</p>
+
+<p align="center">
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0E8A7E?style=for-the-badge&logo=windows11&logoColor=white" alt="Download PASSNEST for Windows"></a>
+  <a href="BROWSER_EXTENSION_GUIDE.md"><img src="https://img.shields.io/badge/Browser%20extension-Setup%20guide-0F1E2E?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Browser extension setup guide"></a>
+</p>
+
+<p align="center">
+  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id + AES-256-GCM &nbsp;·&nbsp; 150 tests passing</sub>
+</p>
 
 ---
 
-## Project status (STEP 3 — audit and stabilization)
+## Preview — UI concept mockups
 
-Both platform binaries were **built and launched** in Step 3, and the audit found and fixed real
-defects (including a vault-recovery data-loss edge case and a completely broken Android build
-configuration). Runtime UI automation is still partial: see
-[TEST_RESULTS.md](TEST_RESULTS.md) for exactly what was and was not executed.
+> These images are high-fidelity UI concept previews rendered from PASSNEST's brand system, fonts and real screen copy. They are not screenshots of the packaged app.
 
-| Area | State |
+| Dashboard — Light | Generator — Dark |
+| :---: | :---: |
+| ![PASSNEST dashboard in light mode](docs/screenshots/01-dashboard-light.png) | ![PASSNEST password generator in dark mode](docs/screenshots/02-generator-dark.png) |
+
+<p align="center">
+  <img src="docs/screenshots/03-mobile-preview.png" width="760" alt="PASSNEST onboarding and vault concept preview">
+</p>
+
+---
+
+## Download & install
+
+Get the newest build from **[GitHub Releases](https://github.com/alimul-avro/PASSNEST/releases/latest)**.
+
+### Windows Desktop (x64, portable)
+
+1. Download `PASSNEST-v1.0.1-win64-portable.zip`.
+2. Extract the **whole zip** to a folder you like. Keep `passnest.exe`, `passnest_nmh.exe`, the DLLs and the `data` folder together.
+3. Run `passnest.exe` and create your vault.
+
+- `passnest_nmh.exe` is the native messaging host that connects the browser extension to your local vault.
+- Builds from v1.0.1 check GitHub Releases and can install a new version in one click.
+- If Windows SmartScreen shows a warning, choose **More info → Run anyway** only if you trust the download.
+
+> **Important:** There is no passphrase reset. Your master passphrase and your encrypted backups are the only ways back into a vault. Keep both safe.
+
+### Android
+
+The Android app is part of the same Flutter project. A prebuilt APK is not attached to GitHub Releases yet. See [Build from source](#build-from-source) and [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
+
+### Browser extension & autofill
+
+The repository includes a browser extension in [`browser_extension/`](browser_extension/) together with setup guides for [the browser extension](BROWSER_EXTENSION_GUIDE.md), [Windows autofill](WINDOWS_AUTOFILL_SETUP.md) and [Android autofill](ANDROID_AUTOFILL_SETUP.md).
+
+---
+
+## Why PASSNEST?
+
+PASSNEST keeps passwords, secure notes, identification details, recovery codes, Wi-Fi credentials and software licenses in one encrypted vault that never leaves your device. It is built for people who do not want a subscription, a cloud account or a server holding their secrets.
+
+### Highlights
+
+- **Encrypted vault, built for offline life.** Argon2id key derivation and AES-256-GCM authenticated encryption. The master passphrase derives a key that wraps a random data key; the passphrase itself is never stored.
+- **Six record types in one place.** Passwords, secure notes, identification, recovery codes, Wi-Fi and software licenses.
+- **A generator that does the hard part.** Password and passphrase modes with length, character sets, ambiguous-character filtering, excluded and additional characters, strength scoring and entropy feedback.
+- **Bring your passwords with you.** Import from Chrome, Edge, Firefox, Brave or Opera exports, or any CSV. Eleven formats are auto-detected, duplicates can be skipped, kept, updated or confirmed one by one, and imports commit to the encrypted vault in one atomic batch.
+- **Autofill where you type.** A browser extension, Android Autofill service support and a Windows autofill setup guide, backed by a shared matching engine.
+- **Portable encrypted backups.** Move your vault between Windows and Android with an encrypted backup file and a validated restore flow.
+- **Private by construction.** No account, cloud sync, server, telemetry, analytics or ads. The Android main manifest requests no `INTERNET` permission, and an offline-policy test enforces these rules on every run.
+- **Made for daily use.** Light, dark and system themes, auto-lock, clipboard protection, optional biometric unlock, and automatic GitHub Releases updates on Windows (v1.0.1+).
+
+### Windows Desktop and Android at a glance
+
+| | Windows Desktop | Android |
+| --- | --- | --- |
+| Package | Portable zip on GitHub Releases | Build from source (Flutter) |
+| Vault | Encrypted local vault file | Encrypted local vault file |
+| Unlock | Master passphrase (+ optional biometrics) | Master passphrase (+ optional biometrics) |
+| Autofill | Browser extension + Windows setup guide | Android Autofill service |
+| Backup | Portable encrypted backup | Portable encrypted backup |
+| Updates | Built-in GitHub updater (v1.0.1+) | Rebuild and reinstall |
+
+---
+
+## Project status
+
+| Check | Result |
 | --- | --- |
-| Dart source (`lib/`, 74 files) | Implemented, audited |
-| Automated tests (`test/`, 15 files) | **150 passing, 0 failed** on Flutter 3.50.0 |
-| Static analysis | **0 errors, 0 warnings** (64 info-level Flutter 3.50 `material.dart` deprecations) |
-| Windows release EXE | **Built and launched** — `build\windows\x64\runner\Release\passnest.exe` |
-| Android release APK | **Built, installed and launched** on Android 16 arm64 — `build\app\outputs\flutter-apk\app-release.apk` |
-| Android toolchain | Gradle 9.5.0, AGP 9.3.1, Kotlin 2.4.20, compileSdk/targetSdk 36 |
-| Security audit | Source-level review + executed tests; **not** an independent audit |
+| Automated tests | **150 passing, 0 failed** on Flutter 3.50.0 |
+| Static analysis | 0 errors, 0 warnings |
+| Windows release build | Built and launched |
+| Android release build | Built, installed and launched on Android 16 (arm64) |
+| Security review | Source-level review plus executed tests; not an independent audit |
 
-Step 3 documents: [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md),
-[VULNERABILITY_REGISTER.md](VULNERABILITY_REGISTER.md), [TEST_RESULTS.md](TEST_RESULTS.md),
-[PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md),
-[OFFLINE_VERIFICATION.md](OFFLINE_VERIFICATION.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
-
-> There is no passphrase reset. The master passphrase and your encrypted backups are the only
-> ways back into a vault. This is a design decision, not an omission.
+See [TEST_RESULTS.md](TEST_RESULTS.md), [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the exact scope.
 
 ---
 
-## Quick start (on a machine with Flutter)
+## Documentation
+
+| Guide | What it covers |
+| --- | --- |
+| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Scope, workflows and acceptance criteria |
+| [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) | Key hierarchy, algorithms and on-disk formats |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | Assets, adversaries, mitigations and residual risk |
+| [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md) · [VULNERABILITY_REGISTER.md](VULNERABILITY_REGISTER.md) | Audit scope, findings and fixes |
+| [BACKUP_RESTORE_SPECIFICATION.md](BACKUP_RESTORE_SPECIFICATION.md) | Portable encrypted backup format and flows |
+| [BROWSER_EXTENSION_GUIDE.md](BROWSER_EXTENSION_GUIDE.md) · [WINDOWS_AUTOFILL_SETUP.md](WINDOWS_AUTOFILL_SETUP.md) · [ANDROID_AUTOFILL_SETUP.md](ANDROID_AUTOFILL_SETUP.md) | Autofill and browser extension setup |
+| [IMPORT_FEATURE_GUIDE.md](IMPORT_FEATURE_GUIDE.md) · [CSV_FORMAT_COMPATIBILITY.md](CSV_FORMAT_COMPATIBILITY.md) | Browser and CSV import |
+| [UI_UX_SPECIFICATION.md](UI_UX_SPECIFICATION.md) | Brand tokens, layouts and screen inventory |
+| [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) | Build, signing and release steps |
+| [TEST_RESULTS.md](TEST_RESULTS.md) · [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | What ran, what passed and what is not covered |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each step |
+
+---
+
+## Build from source
+
+**Requirements:** Flutter 3.27+ (Dart 3.6+; verified on Flutter 3.50.0), Visual Studio 2022 with **Desktop development with C++** for Windows, and the Android SDK for Android.
 
 ```bash
-flutter --version          # Flutter 3.27+ / Dart 3.6+
 flutter pub get
 
 # Windows runner scaffolding (once, only needed on the build PC):
@@ -51,67 +145,20 @@ bash tool/scaffold_windows.sh
 
 flutter analyze
 flutter test
-flutter run -d windows     # or: flutter run -d <android-device>
+flutter run -d windows          # or: flutter run -d <android-device>
 ```
 
-Full details, including Android signing and release builds, are in
-[BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
+Release signing and packaging steps are in [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md). How each test group runs is in [TEST_EXECUTION_GUIDE.md](TEST_EXECUTION_GUIDE.md).
 
----
+## Security
 
-## Architecture at a glance
+- **Algorithms:** Argon2id, AES-256-GCM, constant-time comparison and an OS CSPRNG.
+- **No network code:** no HTTP client, socket, web view, analytics or crash-reporting package is a dependency.
+- **No recovery back door:** there is no passphrase reset by design. See [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
+- **Audit scope:** the security review is a source-level review plus executed tests, not an independent audit. Report issues privately to the repository owner.
 
-```
-lib/
-  core/         cross-cutting: errors, CSPRNG, metrics, validation, safe logging
-  crypto/       Argon2id KDF, AES-256-GCM AEAD, key wrapping, constant-time compare
-  data/         encrypted vault envelope, atomic file writes, preferences, keystore
-  domain/       framework-light models, record templates, generator, strength scoring
-  backup/       portable encrypted backup format, export/import, file gateway
-  application/  session + key lifecycle, CRUD controller, biometrics, clipboard, auto-lock
-  design/       palette, typography, theme, components, brand mark
-  features/     onboarding, unlock, shell, dashboard, vault, generator, backup, settings
-test/           real-crypto, real-storage tests plus source-level policy tests
-```
+## License & assets
 
-The master passphrase is only ever a method argument. It derives a key-encryption key that wraps
-a random data key; the data key encrypts the vault. See
-[SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) and
-[SECURITY_IMPLEMENTATION_NOTES.md](SECURITY_IMPLEMENTATION_NOTES.md).
+No open-source license has been published yet. Please open an issue before reusing the code.
 
-## Documentation
-
-| Document | Purpose |
-| --- | --- |
-| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Scope, workflows, acceptance criteria |
-| [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) | Key hierarchy, algorithms, on-disk formats |
-| [THREAT_MODEL.md](THREAT_MODEL.md) | Assets, adversaries, mitigations, residual risk |
-| [TECH_STACK.md](TECH_STACK.md) | Frameworks, packages, platform requirements |
-| [UI_UX_SPECIFICATION.md](UI_UX_SPECIFICATION.md) | Brand tokens, layouts, screen inventory |
-| [DATA_MODEL.md](DATA_MODEL.md) | Record schema, serialization, migrations |
-| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Layering rules and dependency direction |
-| [BACKUP_RESTORE_SPECIFICATION.md](BACKUP_RESTORE_SPECIFICATION.md) | Portable backup format and flows |
-| [TESTING_STRATEGY.md](TESTING_STRATEGY.md) | Test layers and coverage intent |
-| [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) | Steps 1–5 and what remains |
-| [DECISIONS_LOG.md](DECISIONS_LOG.md) | Decisions taken, and the ones needing approval |
-| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | What exists, what was not verified |
-| [MODULE_REFERENCE.md](MODULE_REFERENCE.md) | File-by-file responsibilities and APIs |
-| [DEPENDENCIES.md](DEPENDENCIES.md) | Every package, why it is present, permissions |
-| [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) | Exact commands for the main PC |
-| [SECURITY_IMPLEMENTATION_NOTES.md](SECURITY_IMPLEMENTATION_NOTES.md) | How security is implemented, limits |
-| [TEST_EXECUTION_GUIDE.md](TEST_EXECUTION_GUIDE.md) | How to run each test group |
-| [SOURCE_TRANSFER_GUIDE.md](SOURCE_TRANSFER_GUIDE.md) | Packaging and moving the source |
-| [CHANGELOG.md](CHANGELOG.md) | What changed in this step |
-| [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) | Exact commands and results from the verification run |
-
-## Verified offline behaviour
-
-`android/app/src/main/AndroidManifest.xml` requests no `INTERNET` permission (only
-`debug/AndroidManifest.xml` does, for the Flutter debug VM service). No HTTP client, socket,
-web view, analytics or crash-reporting package is a dependency. `test/security/offline_policy_test.dart`
-enforces these rules on every test run.
-
-## Licence and assets
-
-Bundled fonts are Inter and JetBrains Mono (SIL Open Font License). The brand mark is drawn in
-code (`lib/design/brand/passnest_logo.dart`), so there are no binary logo dependencies.
+Bundled fonts are Inter and JetBrains Mono (SIL Open Font License). The brand mark is drawn in code (`lib/design/brand/passnest_logo.dart`); `docs/branding/passnest-logo.png` is a 256 px export of that mark for documentation.
