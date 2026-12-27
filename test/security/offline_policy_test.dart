@@ -54,6 +54,13 @@ void main() {
     }
   });
 
+  // The optional GitHub release check is the only code that may open a
+  // network connection. Every other file must stay offline, and the test
+  // below pins the endpoint list of the one allowed file.
+  const networkFiles = <String>{
+    'lib/core/services/github_update_service.dart',
+  };
+
   test('application code contains no network client usage', () {
     const forbidden = <String>[
       'HttpClient(',
@@ -65,11 +72,35 @@ void main() {
       'URLSession',
     ];
     for (final file in libFiles) {
+      if (networkFiles.contains(file.path.replaceAll('\', '/'))) {
+        continue;
+      }
       final content = file.readAsStringSync();
       for (final needle in forbidden) {
         expect(content.contains(needle), isFalse,
             reason: '${file.path} contains "$needle"');
       }
+    }
+  });
+
+  test('the release check only talks to GitHub over HTTPS', () {
+    final source = File('lib/core/services/github_update_service.dart')
+        .readAsStringSync();
+    expect(source.contains('api.github.com'), isTrue,
+        reason: 'the release check must use the GitHub API');
+    expect(source.contains("'http://"), isFalse,
+        reason: 'the release check must not use plain HTTP');
+    final hosts = RegExp(r"Uri\.(?:https|parse)\('([^']+)'")
+        .allMatches(source)
+        .map((match) => match.group(1)!)
+        .where((value) => value.contains('.'))
+        .toList();
+    for (final host in hosts) {
+      expect(
+        host.contains('github.com') || host.contains('githubusercontent.com'),
+        isTrue,
+        reason: 'unexpected host in the release check: $host',
+      );
     }
   });
 
