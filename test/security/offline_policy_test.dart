@@ -72,7 +72,7 @@ void main() {
       'URLSession',
     ];
     for (final file in libFiles) {
-      if (networkFiles.contains(file.path.replaceAll('\', '/'))) {
+      if (networkFiles.contains(file.path.replaceAll(Platform.pathSeparator, '/'))) {
         continue;
       }
       final content = file.readAsStringSync();
