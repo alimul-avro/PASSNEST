@@ -23,7 +23,7 @@ dependencies:
   crypto: ^3.0.3
 
   # Native biometric prompt: Android BiometricPrompt, Windows Hello.
-  local_auth: ^2.3.0
+  local_auth: ^3.0.4
   # OS keystore / DPAPI backed secret storage for the device-bound vault key.
   flutter_secure_storage: ^9.2.2
 
