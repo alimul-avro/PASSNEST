@@ -4,6 +4,7 @@ import '../autofill/autofill_coordinator.dart';
 import '../backup/backup_codec.dart';
 import '../backup/backup_file_gateway.dart';
 import '../backup/backup_service.dart';
+import '../core/app_version.dart';
 import '../core/constants/app_metrics.dart';
 import '../crypto/vault_crypto_engine.dart';
 import '../data/preferences_store.dart';
@@ -65,7 +66,7 @@ class AppServices {
     SecureKeyStore? secureKeyStoreOverride,
     BackupFileGateway? fileGatewayOverride,
     BiometricService? biometricsOverride,
-    String appVersion = '0.3.0',
+    String appVersion = kAppVersion,
   }) async {
     final preferences = preferencesOverride ?? await PreferencesStore.open();
     final storage = storageOverride ?? await VaultStorage.openDefault();

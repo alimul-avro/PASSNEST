@@ -3,6 +3,13 @@
 All notable changes to PASSNEST. Format loosely follows Keep a Changelog; versions follow the
 project's Stage numbering.
 
+## [1.0.2]
+
+- The updater no longer offers the version that is already installed.
+- Windows updates are installed only when they match the SHA-256 published by GitHub.
+- The app version now matches the release tag (it was still 0.3.0 inside the app).
+- Android blocks screenshots and screen recording of the main app and autofill unlock windows.
+
 ## [0.3.0] — 2026-11-22 — Step 4: Browser/CSV Import, Cross-Platform Autofill & Windows Icon Fix
 
 ### Added
