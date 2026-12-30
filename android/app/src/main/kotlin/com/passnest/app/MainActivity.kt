@@ -3,9 +3,11 @@ package com.passnest.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.WindowManager
 import android.view.autofill.AutofillManager
 import com.passnest.app.autofill.AutofillBridgeState
 import com.passnest.app.autofill.CachedLoginSummary
@@ -26,6 +28,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var autofillChannel: MethodChannel? = null
+
+    /// Keeps vault contents out of screenshots, recordings and the recents view.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+        )
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 class GitHubReleaseInfo {
@@ -8,12 +9,16 @@ class GitHubReleaseInfo {
     required this.tagName,
     required this.htmlUrl,
     this.windowsZipUrl,
+    this.windowsZipDigest,
     this.androidApkUrl,
   });
 
   final String tagName;
   final String htmlUrl;
   final String? windowsZipUrl;
+
+  /// SHA-256 reported by GitHub for the zip, for example `sha256:ab12...`.
+  final String? windowsZipDigest;
   final String? androidApkUrl;
 }
 
@@ -54,6 +59,15 @@ class GitHubUpdateService {
     return parts;
   }
 
+  /// True only when [file] has the SHA-256 that GitHub reports for the asset.
+  /// A missing or unknown digest counts as a failure.
+  static Future<bool> matchesDigest(File file, String? digest) async {
+    const prefix = 'sha256:';
+    if (digest == null || !digest.startsWith(prefix)) return false;
+    final actual = await sha256.bind(file.openRead()).first;
+    return actual.toString() == digest.substring(prefix.length).toLowerCase();
+  }
+
   static Future<GitHubReleaseInfo?> fetchLatest({
     required String owner,
     required String repo,
@@ -77,7 +91,7 @@ class GitHubUpdateService {
 
       final htmlUrl = (decoded['html_url'] ?? 'https://github.com/$owner/$repo/releases/latest').toString();
       String? winUrl;
-      String? zipFallback;
+      String? winDigest;
       String? apkUrl;
       final assets = decoded['assets'];
       if (assets is List) {
@@ -87,12 +101,10 @@ class GitHubUpdateService {
             final dl = (item['browser_download_url'] ?? '').toString();
             if (dl.isEmpty) continue;
             if (name.endsWith('.zip')) {
-              // A self update on Windows may only use a Windows zip. Any
-              // other zip is remembered but used only as a last resort.
-              if (name.contains('win')) {
-                winUrl ??= dl;
-              } else {
-                zipFallback ??= dl;
+              // A self update on Windows may only use a Windows zip.
+              if (name.contains('win') && winUrl == null) {
+                winUrl = dl;
+                winDigest = item['digest']?.toString();
               }
             } else if (name.endsWith('.apk')) {
               apkUrl ??= dl;
@@ -103,7 +115,8 @@ class GitHubUpdateService {
       return GitHubReleaseInfo(
         tagName: tag,
         htmlUrl: htmlUrl,
-        windowsZipUrl: winUrl ?? zipFallback,
+        windowsZipUrl: winUrl,
+        windowsZipDigest: winDigest,
         androidApkUrl: apkUrl,
       );
     } catch (_) {
@@ -121,7 +134,9 @@ class GitHubUpdateService {
         req.headers.set(HttpHeaders.userAgentHeader, '$appName-Updater/1.0');
         final resp = await req.close().timeout(const Duration(seconds: 60));
         if (resp.statusCode >= 200 && resp.statusCode < 300) {
-          final tempDir = Directory.systemTemp.path;
+          // A new random folder, so another program cannot prepare the files.
+          final tempDir =
+              (await Directory.systemTemp.createTemp('${appName}_update_')).path;
           final zipPath = '$tempDir${Platform.pathSeparator}${appName}_update.zip';
           final extractDir = '$tempDir${Platform.pathSeparator}${appName}_update_dir';
           final file = File(zipPath);
@@ -133,8 +148,10 @@ class GitHubUpdateService {
             await sink.close();
           }
 
-          final dirObj = Directory(extractDir);
-          if (await dirObj.exists()) await dirObj.delete(recursive: true);
+          if (!await matchesDigest(file, info.windowsZipDigest)) {
+            await Directory(tempDir).delete(recursive: true);
+            throw const FileSystemException('The update failed its SHA-256 check');
+          }
 
           final exRes = await Process.run('powershell', <String>[
             '-NoProfile',
