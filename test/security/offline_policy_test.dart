@@ -170,7 +170,11 @@ void main() {
   test('no hardcoded private keys or API secrets are present', () {
     for (final file in libFiles) {
       final content = file.readAsStringSync();
-      expect(content.contains('BEGIN PRIVATE KEY'), isFalse);
+      // The label alone is fine: passkeys are stored in that format.
+      expect(
+          RegExp(r'PRIVATE KEY-----(\s|\\n|\\r)*[A-Za-z0-9+/]{16}')
+              .hasMatch(content),
+          isFalse);
       expect(content.contains('BEGIN RSA'), isFalse);
       expect(content.contains('sk_live_'), isFalse);
       expect(content.contains('AIza'), isFalse);

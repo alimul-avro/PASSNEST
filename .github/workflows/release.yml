@@ -63,6 +63,10 @@ jobs:
           New-Item -ItemType Directory -Force $dist | Out-Null
           $zip = "PASSNEST-v${{ steps.version.outputs.version }}-win64-portable.zip"
           Compress-Archive -Path "$out/*" -DestinationPath "$dist/$zip"
+          ./browser_extension/package.ps1
+          foreach ($file in Get-ChildItem dist/extension -File) {
+            Copy-Item $file.FullName "$dist/PASSNEST-v${{ steps.version.outputs.version }}-$($file.Name -replace '^passnest-', '')"
+          }
           $hash = (Get-FileHash "$dist/$zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $zip"
 

@@ -63,6 +63,16 @@ These are real, current limitations. None of them is a claim that something work
 
 22. **No passphrase reset and no recovery key.** By design. An encrypted backup plus its passphrase
     is the only recovery path.
-23. **No sync, no cloud, no multi-device merge.** Moving data means exporting and restoring backups.
+23. **Local sync needs both devices on one network with PASSNEST open and unlocked.** There is no cloud. When
+    the same item changed on both, the newer change wins and the older one goes to the history of the item.
+25. **Unlocking by phone is PASSNEST's own protocol**, not WebAuthn: that one needs Bluetooth and an internet
+    relay between a phone and a PC. PASSNEST must be open on the phone. While it is set up, the locked PC
+    accepts connections from paired devices. Like a biometric key, it replaces typing the passphrase and
+    gives no protection against someone who controls both devices.
+26. **Missing compared with KeePassXC:** SSH agent, hardware keys (YubiKey), website icons, passkey prompts
+    inside the username field, and counter-based codes (HOTP) in the browser extension. Databases that
+    need a hardware key can't be opened.
+27. **Not run yet:** the extension in Firefox, Android Autofill, and local sync and phone unlock between two
+    real devices. Automated tests cover sync and phone unlock over a local connection.
 24. **Custom fields, tags and categories are local to a vault** and travel in backups; there is no
     schema migration beyond rejecting newer schemas.

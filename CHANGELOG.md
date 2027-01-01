@@ -3,6 +3,28 @@
 All notable changes to PASSNEST. Format loosely follows Keep a Changelog; versions follow the
 project's Stage numbering.
 
+## [1.2.0]
+
+PASSNEST now does the daily work of KeePassXC and SnapLock, and opens the same databases.
+
+### Added
+- **KeePass databases.** Open, create and edit `.kdbx` files (KDBX 3.1 and 4, AES-256 or ChaCha20, key files). KeePassXC opens what PASSNEST saves. An old PASSNEST vault can be converted, and several databases can be used side by side.
+- **Local sync.** Your PC and phone exchange changes directly over your own network, encrypted from end to end. Off by default, and it works with Internet access off.
+- **Unlock the PC with your phone.** The phone keeps a passkey for the PC. You compare a number and allow each unlock with your fingerprint. Needs Local sync, and PASSNEST open on the phone.
+- **One-time codes** (TOTP), also from a QR code.
+- **Passkeys** in the browser, stored the way KeePassXC stores them.
+- **Browser extension 1.0**: offers to save and update logins, fills one-time codes and new passwords, has keyboard shortcuts and ignores clicks that a page tries to trick you into.
+- **Password health**, with an optional check against known leaks. Only the first five characters of a hash are sent, and only with Internet access on.
+- History of each item, recycle bin, attachments, expiry dates, field references and auto-type on Windows.
+- Android Autofill offers to save new logins.
+- Screen capture protection, and locking together with Windows.
+
+### Changed
+- The app no longer says that it has no network code at all. It lists the three functions that use the network and how to turn each off.
+
+### Not included
+- SSH agent, hardware keys such as YubiKey, website icons, and passkeys for Android apps.
+
 ## [1.1.0] - 2027-01-01
 
 ### Added

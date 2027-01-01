@@ -17,6 +17,7 @@ import '../../domain/models/vault_attachment.dart';
 import '../../domain/models/vault_field.dart';
 import '../../domain/models/vault_record.dart';
 import '../../domain/otp/otp_setup.dart';
+import '../../domain/passkeys/passkey.dart';
 import '../generator/generator_screen.dart';
 import 'otp_widgets.dart';
 import 'record_visuals.dart';
@@ -70,8 +71,9 @@ class _RecordFormPageState extends State<RecordFormPage> {
     for (final field in fields) {
       _fieldControllers[field.key] = TextEditingController(text: field.value);
     }
-    _customFields =
-        fields.where((field) => field.isCustom).toList(growable: true);
+    _customFields = fields
+        .where((field) => field.isCustom && !Passkey.isPasskeyField(field))
+        .toList(growable: true);
     _titleController = TextEditingController(text: _base.title);
     _notesController = TextEditingController(text: _base.notes);
     _tagController = TextEditingController();

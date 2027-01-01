@@ -19,6 +19,7 @@ import '../../domain/models/vault_attachment.dart';
 import '../../domain/models/vault_field.dart';
 import '../../domain/models/vault_record.dart';
 import '../../domain/otp/otp_setup.dart';
+import '../../domain/passkeys/passkey.dart';
 import '../../kdbx/field_references.dart';
 import '../autotype/auto_type_dialog.dart';
 import 'history_page.dart';
@@ -270,8 +271,18 @@ class RecordDetailPane extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
-        for (final field in record.fields.where(
-            (f) => otp == null || f.key != OtpSetup.fieldKey)) ...<Widget>[
+        if (Passkey.of(record) case final passkey?) ...<Widget>[
+          PnInfoRow(
+            label: 'Passkey',
+            value: passkey.userName.isEmpty
+                ? passkey.relyingParty
+                : '${passkey.userName} on ${passkey.relyingParty}',
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        for (final field in record.fields.where((f) =>
+            (otp == null || f.key != OtpSetup.fieldKey) &&
+            !Passkey.isPasskeyField(f))) ...<Widget>[
           _DetailField(
             field: field,
             onCopy: (value) => _copy(
