@@ -17,6 +17,7 @@ PASSNEST now does the daily work of KeePassXC and SnapLock, and opens the same d
 - **Password health**, with an optional check against known leaks. Only the first five characters of a hash are sent, and only with Internet access on.
 - History of each item, recycle bin, attachments, expiry dates, field references and auto-type on Windows.
 - Android Autofill offers to save new logins.
+- Export as CSV with the columns of KeePassXC.
 - Screen capture protection, and locking together with Windows.
 
 ### Changed

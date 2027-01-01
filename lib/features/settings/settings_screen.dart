@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import '../../design/components/pn_inputs.dart';
 import '../../design/layout/responsive.dart';
 import '../../design/theme/app_colors.dart';
 import '../../design/theme/app_typography.dart';
+import '../../export/csv_export.dart';
 import '../databases/open_database.dart';
 import '../../domain/models/app_settings.dart';
 import '../shell/shell_section.dart';
@@ -147,6 +149,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
     await settings.update(settings.settings.copyWith(autoTypeShortcut: on));
+  }
+
+  Future<void> _exportCsv() async {
+    final services = AppScope.of(context);
+    final confirmed = await showPnConfirmDialog(
+      context,
+      title: 'Export without encryption?',
+      message: 'Anyone who gets this file can read all your passwords. Delete '
+          'it as soon as you have used it. Attachments, history, passkeys and '
+          'custom fields are not in it.',
+      confirmLabel: 'Export',
+      destructive: true,
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      final path = await const FileGateway().save(
+        title: 'Export as CSV',
+        fileName: '${services.databases.current.name}.csv',
+        bytes: utf8.encode(CsvExport.write(services.session.requireDocument())),
+      );
+      if (path != null && mounted) {
+        showPnToast(context, 'Exported. Delete the file after use.',
+            kind: PnToastKind.success);
+      }
+    } catch (error) {
+      if (mounted) {
+        showPnToast(context, safeErrorMessage(error), kind: PnToastKind.error);
+      }
+    }
   }
 
   Future<void> _saveCopy() async {
@@ -494,6 +527,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Turns this vault into a .kdbx database.',
                 onTap: () => convertVault(context),
               ),
+            _ActionRow(
+              icon: Icons.table_rows_outlined,
+              title: 'Export as CSV',
+              subtitle: 'Not encrypted. For moving to another app.',
+              onTap: _exportCsv,
+            ),
             _ActionRow(
               icon: Icons.health_and_safety_outlined,
               title: 'Password health',

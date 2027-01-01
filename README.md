@@ -18,7 +18,7 @@
   <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=latest%20release&color=0E8A7E" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows%20Desktop%20%7C%20Android-0E8A7E?style=flat-square&logo=flutter&logoColor=white" alt="Windows Desktop and Android">
   <img src="https://img.shields.io/badge/Argon2id%20%2B%20AES--256--GCM-0F1E2E?style=flat-square&logo=letsencrypt&logoColor=white" alt="Argon2id and AES-256-GCM encryption">
-  <img src="https://img.shields.io/badge/Tests-250%20passing-16A34A?style=flat-square" alt="250 tests passing">
+  <img src="https://img.shields.io/badge/Tests-251%20passing-16A34A?style=flat-square" alt="251 tests passing">
   <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter 3.50">
   <img src="https://img.shields.io/badge/Offline--first-no%20telemetry-0F1E2E?style=flat-square" alt="Offline-first, no telemetry">
 </p>
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id &nbsp;·&nbsp; 250 tests passing</sub>
+  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id &nbsp;·&nbsp; 251 tests passing</sub>
 </p>
 
 ---
@@ -157,7 +157,7 @@ Current status is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **250 passing, 0 failed** on Flutter 3.50.0 |
+| Automated tests | **251 passing, 0 failed** on Flutter 3.50.0 |
 | KeePassXC | KeePassXC 2.8.0 opened a database saved by PASSNEST and read its one-time code |
 | Two real devices | Local sync and phone unlock: **not tested yet**, only by automated tests |
 | Static analysis | 0 errors, 0 warnings |
