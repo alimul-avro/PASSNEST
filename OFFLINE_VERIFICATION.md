@@ -1,5 +1,15 @@
 # OFFLINE VERIFICATION — STEP 3
 
+> **Since v1.1.0, PASSNEST can go online for one purpose: its own updates.** It makes no connection until
+> you allow it, and **Internet access** in Settings turns that off again on Windows and Android. When it is
+> on, PASSNEST contacts only GitHub. Vault contents are never sent. The only file with network code is
+> `lib/core/services/app_updater.dart`, which `test/security/offline_policy_test.dart` enforces on every run.
+> The Android app requests `INTERNET`, `ACCESS_NETWORK_STATE`, `REQUEST_INSTALL_PACKAGES` and
+> `UPDATE_PACKAGES_WITHOUT_USER_ACTION` for it. Android can't limit `INTERNET` to one purpose, so the
+> switch is enforced by the app itself. Updates need a valid Ed25519 signature of the project's own key.
+>
+> The record below was made for the version before the updater and is kept as it was.
+
 PASSNEST is offline-first. This document records what was actually inspected and executed.
 
 ## 1. Source inspection (executed)

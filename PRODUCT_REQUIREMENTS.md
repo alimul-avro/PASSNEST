@@ -11,7 +11,7 @@ without handing custody of them to a service. Tagline: *Your Passwords. Your Pri
 
 ## 2. Non-negotiable constraints
 
-1. **Fully client-side and offline.** No network calls, no remote auth, no sync, no telemetry,
+1. **Fully client-side and offline by default.** No network calls except optional updates from GitHub, no remote auth, no sync, no telemetry,
    no ads, no analytics, no remote assets.
 2. **No plaintext credential storage** on disk, in temp files, in preferences, or in logs.
 3. **No hidden recovery.** No server-side reset, no backdoor, no vendor-held key.
@@ -86,7 +86,7 @@ payment, accounts, crash reporting, and any form of telemetry.
 
 1. `flutter analyze` reports no errors.
 2. `flutter test` passes, including the source-level offline and no-placeholder policy tests.
-3. A release APK requests no `INTERNET` permission.
+3. A release APK uses the `INTERNET` permission only for updates that the person allowed.
 4. Windows build launches, creates a vault, locks, unlocks, exports and restores.
 5. A Windows backup restores on Android and the reverse.
 6. Changing biometric enrolment forces the master passphrase rather than granting access.

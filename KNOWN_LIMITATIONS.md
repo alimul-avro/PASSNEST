@@ -55,7 +55,7 @@ These are real, current limitations. None of them is a claim that something work
 18. **No device-to-device backup test.** Windows→Android and Android→Windows restores were not
     performed. The format is identical by construction and covered by codec tests.
 19. **No biometric prompt executed** on either platform (needs a live OS prompt).
-20. **No network-disabled runtime test**; the absence of network code is proven from source,
+20. **No network-disabled runtime test**; the absence of network code outside the updater is proven from source,
     dependencies and the release manifest.
 21. **No Argon2id timing measurement** on the target phone.
 

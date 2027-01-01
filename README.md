@@ -53,23 +53,42 @@ Get the newest build from **[GitHub Releases](https://github.com/alimul-avro/PAS
 
 ### Windows Desktop (x64, portable)
 
-1. Download `PASSNEST-v1.0.1-win64-portable.zip`.
+1. Download `PASSNEST-v1.1.0-win64-portable.zip`.
 2. Extract the **whole zip** to a folder you like. Keep `passnest.exe`, `passnest_nmh.exe`, the DLLs and the `data` folder together.
 3. Run `passnest.exe` and create your vault.
 
 - `passnest_nmh.exe` is the native messaging host that connects the browser extension to your local vault.
-- Builds from v1.0.1 check GitHub Releases and can install a new version in one click.
+- Coming from v1.0.1 or older? Update by hand once. From v1.1.0, updates install themselves if you allow it. See [Internet access and updates](#internet-access-and-updates).
 - If Windows SmartScreen shows a warning, choose **More info → Run anyway** only if you trust the download.
 
 > **Important:** There is no passphrase reset. Your master passphrase and your encrypted backups are the only ways back into a vault. Keep both safe.
 
 ### Android
 
-The Android app is part of the same Flutter project. A prebuilt APK is not attached to GitHub Releases yet. See [Build from source](#build-from-source) and [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
+1. Download `PASSNEST-v1.1.0-android.apk` and open it on your phone. Android asks you to allow the install.
+2. Did you install a copy that you built yourself? It has a different signature, so Android can't replace it. Make a backup in PASSNEST, uninstall the old copy, install this one and restore the backup.
+
+To build it yourself, see [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
 
 ### Browser extension & autofill
 
 The repository includes a browser extension in [`browser_extension/`](browser_extension/) together with setup guides for [the browser extension](BROWSER_EXTENSION_GUIDE.md), [Windows autofill](WINDOWS_AUTOFILL_SETUP.md) and [Android autofill](ANDROID_AUTOFILL_SETUP.md).
+
+---
+
+## Internet access and updates
+
+PASSNEST is private by default. **It makes no connection until you allow it**, and you can turn that off again at any time. Settings has the same three controls on Windows and Android:
+
+| Control | What it does |
+| --- | --- |
+| **Internet access** | Off: PASSNEST never contacts the internet. On: it contacts only GitHub, for updates only. Your data is never sent. |
+| **Update automatically** | Looks for a new version once a day. Windows installs it when you close PASSNEST. Android downloads on Wi-Fi only and installs while you aren't using PASSNEST. |
+| **Check for updates** | Looks now, downloads the new version and shows what changed. |
+
+- Every update must be signed with the project's own key. PASSNEST refuses a file that is unsigned, changed or damaged, and keeps the old version when an install fails.
+- Android has one network permission for everything. It can't be limited to updates, so the **Internet access** switch is enforced by PASSNEST itself. The code is in [`app_updater.dart`](lib/core/services/app_updater.dart).
+- On Android, the first update may ask you to allow PASSNEST to install updates.
 
 ---
 
@@ -85,19 +104,19 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 - **Bring your passwords with you.** Import from Chrome, Edge, Firefox, Brave or Opera exports, or any CSV. Eleven formats are auto-detected, duplicates can be skipped, kept, updated or confirmed one by one, and imports commit to the encrypted vault in one atomic batch.
 - **Autofill where you type.** A browser extension live-verified in Microsoft Edge and Brave (Chrome and Firefox extension runs are not tested yet), an Android Autofill service that is built and manifest-verified (on-device execution not tested yet), and a Windows autofill setup guide — all backed by a shared matching engine.
 - **Portable encrypted backups.** Move your vault between Windows and Android with an encrypted backup file and a validated restore flow.
-- **Private by construction.** No account, cloud sync, server, telemetry, analytics or ads. The Android main manifest requests no `INTERNET` permission, and an offline-policy test enforces these rules on every run.
-- **Made for daily use.** Light, dark and system themes, auto-lock, clipboard protection, optional biometric unlock, and automatic GitHub Releases updates on Windows (v1.0.1+).
+- **Private by construction.** No account, cloud sync, server, telemetry, analytics or ads. The updater is the only code that can go online, it does so only if you allow it, and an offline-policy test enforces this on every run.
+- **Made for daily use.** Light, dark and system themes, auto-lock, clipboard protection, optional biometric unlock, and signed updates that you control.
 
 ### Windows Desktop and Android at a glance
 
 | | Windows Desktop | Android |
 | --- | --- | --- |
-| Package | Portable zip on GitHub Releases | Flutter source build (release APK built at 56.4 MB) |
+| Package | Portable zip on GitHub Releases | Signed APK on GitHub Releases |
 | Vault | Encrypted local vault file | Encrypted local vault file |
 | Unlock | Master passphrase (+ optional biometrics) | Master passphrase (+ optional biometrics) |
 | Autofill | Browser extension + Windows setup guide (Edge and Brave verified) | Android Autofill service (implemented; on-device run not tested) |
 | Backup | Portable encrypted backup | Portable encrypted backup |
-| Updates | Built-in GitHub updater (v1.0.1+) | Rebuild and reinstall |
+| Updates | Signed, in the background if you allow it | Signed, in the background if you allow it |
 
 ---
 
@@ -111,7 +130,7 @@ Current status is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md
 | Static analysis | 0 errors, 0 warnings |
 | Windows release build | Built `passnest.exe` and `passnest_nmh.exe`; multi-resolution app icon embedded |
 | Browser extension & native messaging | Live-verified in Microsoft Edge and Brave, plus live Named Pipe security tests. Chrome and Firefox extension runs: **not tested** |
-| Android release build | Release APK built (56.4 MB, universal); manifest audit confirmed `PassNestAutofillService`, `BIND_AUTOFILL_SERVICE`, `USE_BIOMETRIC` and **no `INTERNET`**. On-device Android Autofill execution: **not tested** |
+| Android release build | Release APK built (56.4 MB, universal); manifest audit confirmed `PassNestAutofillService`, `BIND_AUTOFILL_SERVICE`, `USE_BIOMETRIC` and, in v1.0, no `INTERNET`. v1.1.0 adds `INTERNET` for the updater. On-device Android Autofill execution: **not tested** |
 | Security review | Source-level review plus executed tests; not an independent audit |
 
 See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [TEST_RESULTS.md](TEST_RESULTS.md) (Step 3 baseline), [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the exact scope.
@@ -157,7 +176,7 @@ Release signing and packaging steps are in [BUILD_INSTRUCTIONS.md](BUILD_INSTRUC
 ## Security
 
 - **Algorithms:** Argon2id, AES-256-GCM, constant-time comparison and an OS CSPRNG.
-- **No network code:** no HTTP client, socket, web view, analytics or crash-reporting package is a dependency.
+- **One network use:** the updater asks GitHub for new versions, only when **Internet access** is on. No web view, analytics or crash-reporting package is a dependency. Vault contents are never sent.
 - **No recovery back door:** there is no passphrase reset by design. See [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 - **Audit scope:** the security review is a source-level review plus executed tests, not an independent audit. Report issues privately to the repository owner.
 

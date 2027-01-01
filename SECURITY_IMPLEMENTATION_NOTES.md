@@ -90,8 +90,9 @@ locked, so screens cannot accidentally use a dead key.
 
 ## 10. Offline enforcement
 
-- No `INTERNET` in the release manifest; debug-only permission for the Flutter VM service.
-- No networking package, web view or URL launcher in the dependency graph.
+- `INTERNET` in the release manifest is for the updater only (`lib/core/services/app_updater.dart`), which stays
+  offline until the person allows it and accepts only releases signed with the project's Ed25519 key.
+- No other networking code, networking package, web view or URL launcher in the dependency graph.
 - `test/security/offline_policy_test.dart` scans dependencies, manifests and source.
 
 ## 11. Verification status

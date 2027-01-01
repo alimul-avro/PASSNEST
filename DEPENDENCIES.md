@@ -38,10 +38,14 @@ web-view, cloud-storage or authentication SDK in the dependency graph.
 
 ```xml
 <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+<!-- Only for the updater -->
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
 ```
 
-That is the complete permission list. Specifically **absent**: `INTERNET`,
-`ACCESS_NETWORK_STATE`, `READ/WRITE_EXTERNAL_STORAGE`, `READ_CONTACTS`, `CAMERA`, `LOCATION`,
+That is the complete permission list. Specifically **absent**: `READ/WRITE_EXTERNAL_STORAGE`, `READ_CONTACTS`, `CAMERA`, `LOCATION`,
 `QUERY_ALL_PACKAGES`, `POST_NOTIFICATIONS`.
 
 Additional hardening in the same manifest:
