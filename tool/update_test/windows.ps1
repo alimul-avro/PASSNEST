@@ -17,8 +17,9 @@ function Build($to) {
 }
 $old = [regex]::Match((Get-Content pubspec.yaml -Raw), '(?m)^version:\s*([0-9.]+)').Groups[1].Value
 Build "$work/old"
-$sources = @(Get-Item pubspec.yaml) + @(Get-ChildItem lib -Recurse -Filter *.dart | Where-Object { Select-String -LiteralPath $_ -SimpleMatch "'$old'" -Quiet })
-foreach ($f in $sources) { (Get-Content $f -Raw).Replace($old, $new) | Set-Content $f -NoNewline }
+(Get-Content pubspec.yaml -Raw) -replace '(?m)^version: .*$', "version: $new+9999" | Set-Content pubspec.yaml -NoNewline
+Get-ChildItem lib -Recurse -Filter *.dart | Where-Object { Select-String -LiteralPath $_ -SimpleMatch "'$old'" -Quiet } |
+  ForEach-Object { (Get-Content $_ -Raw).Replace("'$old'", "'$new'") | Set-Content $_ -NoNewline }
 Build "$work/new"
 
 $zip = "$app-v$new-win64-portable.zip"

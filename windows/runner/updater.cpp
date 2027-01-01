@@ -2,9 +2,11 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 
 #include <cwchar>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -92,6 +94,41 @@ void Start(const fs::path& exe) {
   }
 }
 
+// Waits until no other window of the app in `exe` is open. An app can run more than once.
+bool AllEnded(const fs::path& exe, DWORD wait) {
+  for (;;) {
+    HANDLE list = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (list == INVALID_HANDLE_VALUE) return false;
+    HANDLE found = nullptr;
+    PROCESSENTRY32W entry = {};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = ::Process32FirstW(list, &entry); more && !found;
+         more = ::Process32NextW(list, &entry)) {
+      if (entry.th32ProcessID == ::GetCurrentProcessId() ||
+          ::_wcsicmp(entry.szExeFile, exe.filename().c_str()) != 0) {
+        continue;
+      }
+      HANDLE p = ::OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+                               entry.th32ProcessID);
+      if (!p) continue;
+      std::wstring path(32768, L'\0');
+      DWORD size = static_cast<DWORD>(path.size());
+      std::error_code e;
+      if (::QueryFullProcessImageNameW(p, 0, path.data(), &size) &&
+          fs::equivalent(path.substr(0, size), exe, e)) {
+        found = p;
+      } else {
+        ::CloseHandle(p);
+      }
+    }
+    ::CloseHandle(list);
+    if (!found) return true;
+    const DWORD r = ::WaitForSingleObject(found, wait);
+    ::CloseHandle(found);
+    if (r != WAIT_OBJECT_0) return false;
+  }
+}
+
 bool Run(int argc, const wchar_t* const* argv) {
   if (argc < 4 || std::wcscmp(argv[1], kFlag) != 0) return false;
   const fs::path to = argv[2], own = OwnPath(), from = own.parent_path();
@@ -101,10 +138,18 @@ bool Run(int argc, const wchar_t* const* argv) {
     ::CloseHandle(old);
     if (r != WAIT_OBJECT_0) return true;  // Still running, so nothing changes.
   }
+  const bool restart = argc < 5 || std::wcscmp(argv[4], L"--no-start") != 0;
+  // Only one update of a folder at a time.
+  const size_t place = std::hash<std::wstring>()(to.wstring());
+  HANDLE mutex = ::CreateMutexW(nullptr, TRUE, (L"Local\\AppUpdate" + std::to_wstring(place)).c_str());
+  if (mutex && ::GetLastError() == ERROR_ALREADY_EXISTS) return true;
   std::error_code e;
-  if (fs::exists(exe, e) && !fs::equivalent(to, from, e)) Replace(from, to);
+  if (fs::exists(exe, e) && !fs::equivalent(to, from, e) &&
+      AllEnded(exe, 12 * 60 * 60 * 1000)) {
+    Replace(from, to);
+  }
   // The new version, or the old one when the update failed.
-  if (argc < 5 || std::wcscmp(argv[4], L"--no-start") != 0) Start(exe);
+  if (restart) Start(exe);
   return true;
 }
 }  // namespace

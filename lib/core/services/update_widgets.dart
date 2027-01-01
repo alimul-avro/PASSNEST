@@ -233,8 +233,12 @@ class UpdateGate extends StatefulWidget {
     required this.child,
     this.bengali = false,
     this.beforeRestart,
+    this.active = true,
   });
   final Widget child;
+
+  /// False in a second window of the same app, which leaves the updates to the first.
+  final bool active;
   final bool bengali;
   final Future<void> Function()? beforeRestart;
 
@@ -249,9 +253,8 @@ class _UpdateGateState extends State<UpdateGate> {
   @override
   void initState() {
     super.initState();
-    _updater
-      ..beforeRestart = widget.beforeRestart
-      ..start();
+    _updater.beforeRestart = widget.beforeRestart;
+    if (widget.active) _updater.start();
   }
 
   @override
