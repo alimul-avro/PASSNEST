@@ -1,11 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only for the updater, which asks GitHub for new versions of PASSNEST. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
 
     <!--
-      OFFLINE-ONLY POLICY
-      This manifest deliberately does NOT request android.permission.INTERNET.
-      PASSNEST performs no network I/O: no sync, no accounts, no analytics,
-      no crash reporting and no remote assets. Adding INTERNET here would
-      silently widen the app's attack surface, so it is prohibited.
+      NETWORK POLICY
+      INTERNET is used only by the updater, which asks GitHub for new versions
+      of PASSNEST and accepts only files signed with the project's own key.
+      Vault contents are never sent. There are no accounts, no analytics, no
+      crash reporting and no remote assets.
 
       USE_BIOMETRIC is the only sensitive permission and is required for the
       Android BiometricPrompt used by the optional biometric unlock feature.
@@ -73,5 +78,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <service
+            android:name=".AppUpdates$Job"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver
+            android:name=".AppUpdates$Result"
+            android:exported="false"/>
     </application>
 </manifest>
