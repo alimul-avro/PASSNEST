@@ -14,9 +14,9 @@ These are real, current limitations. None of them is a claim that something work
    wiped. Buffers we own are zeroed; that is a reduction in exposure window, not a guarantee.
 4. **Argon2id is pure Dart.** 19 MiB / t=2 / p=1 takes roughly 0.5–3 s on mid-range phones. This is
    intentional and was **not benchmarked on the test device** in this step.
-5. **Unlock throttling is advisory.** Failed attempts are counted in preferences with an exponential
-   cooldown after 3 failures. Anyone with file access can edit preferences, so this slows casual
-   guessing, not an offline attacker with the vault file (Argon2id is the real defence).
+5. **The waits after wrong passphrases protect the app, not a copied file.** They grow from 5 seconds to
+   1 hour and survive a restart. Someone who can copy the vault file or edit the settings of the app gets
+   around them. Against that, only Argon2 and a good passphrase help.
 
 ## Platform
 
@@ -63,16 +63,25 @@ These are real, current limitations. None of them is a claim that something work
 
 22. **No passphrase reset and no recovery key.** By design. An encrypted backup plus its passphrase
     is the only recovery path.
-23. **Local sync needs both devices on one network with PASSNEST open and unlocked.** There is no cloud. When
-    the same item changed on both, the newer change wins and the older one goes to the history of the item.
+23. **Local sync needs both devices on one network with PASSNEST running**, in the tray or in the background.
+    There is no cloud. When the same item changed on both, the newer change wins and the older one goes to the
+    history of the item. Changes that arrive while PASSNEST is locked wait in an encrypted mailbox until the
+    unlock. Items over 6 MB, and logins that Android Autofill saved while the app was locked, travel after the
+    next unlock. Some phones end background apps to save power; the sync page has a button to allow it.
 25. **Unlocking by phone is PASSNEST's own protocol**, not WebAuthn: that one needs Bluetooth and an internet
-    relay between a phone and a PC. PASSNEST must be open on the phone. While it is set up, the locked PC
+    relay between a phone and a PC. PASSNEST must run on the phone. While it is set up, the locked PC
     accepts connections from paired devices. Like a biometric key, it replaces typing the passphrase and
     gives no protection against someone who controls both devices.
 26. **Missing compared with KeePassXC:** SSH agent, hardware keys (YubiKey), website icons, passkey prompts
     inside the username field, and counter-based codes (HOTP) in the browser extension. Databases that
     need a hardware key can't be opened.
-27. **Not run yet:** the extension in Firefox, Android Autofill, and local sync and phone unlock between two
-    real devices. Automated tests cover sync and phone unlock over a local connection.
+27. **Not run yet:** the extension in Firefox, Android Autofill, passkeys on Android, and local sync and phone
+    unlock between two real devices. Automated tests cover sync and phone unlock over a local connection.
+28. **Passkeys on Android** need Android 14 or newer. Only browsers on a built-in list may ask for a website:
+    Chrome, Firefox, Edge, Brave, Samsung Internet, Opera, Vivaldi and DuckDuckGo.
+29. **Browsers install extensions by themselves only from their stores.** Until PASSNEST is there, the last
+    steps are done by hand, and Firefox forgets the extension when it closes.
+30. **In the tray, an update installs on Quit.** With a connected device, closing the window keeps PASSNEST
+    running, so "update when you close it" happens when you choose Quit in the tray menu.
 24. **Custom fields, tags and categories are local to a vault** and travel in backups; there is no
     schema migration beyond rejecting newer schemas.

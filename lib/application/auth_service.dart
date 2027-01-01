@@ -73,37 +73,51 @@ class AuthService {
     );
   }
 
+  /// The waits after the third wrong passphrase and each one after it, like a
+  /// locked iPhone. They survive a restart.
+  static const List<Duration> waits = <Duration>[
+    Duration(seconds: 5),
+    Duration(seconds: 30),
+    Duration(minutes: 1),
+    Duration(minutes: 5),
+    Duration(minutes: 15),
+    Duration(hours: 1),
+  ];
+
+  /// Runs since the last failure in this run of the app. Unlike the clock of
+  /// the device, nobody can set it forward.
+  Stopwatch? _sinceFailure;
+
   /// Throws when too many failed attempts happened recently.
   Future<void> enforceThrottle() async {
-    final attempts = _preferences.readFailedUnlockAttempts();
-    if (attempts < warningThreshold) {
-      return;
-    }
-    final last = _preferences.readLastUnlockAttemptAt();
-    if (last == null) {
-      return;
-    }
-    final required = _cooldownFor(attempts);
-    final elapsed = DateTime.now().toUtc().difference(last);
-    if (elapsed < required) {
-      final remaining = required - elapsed;
+    final remaining = remainingCooldown();
+    if (remaining != null) {
       throw AppException(
         AppErrorCode.invalidPassphrase,
-        'Too many failed attempts. Try again in ${remaining.inSeconds + 1} seconds.',
+        'Too many failed attempts. Try again in ${describe(remaining)}.',
       );
     }
   }
 
-  Duration _cooldownFor(int attempts) {
-    final exponent = min(attempts - warningThreshold, 5);
-    return Duration(seconds: 1 << exponent);
+  static String describe(Duration wait) {
+    final seconds = wait.inSeconds + 1;
+    if (seconds < 120) {
+      return '$seconds seconds';
+    }
+    return '${(seconds / 60).ceil()} minutes';
   }
 
+  /// Also called before an attempt, so that ending the app doesn't undo it.
   Future<void> recordFailure() async {
     final attempts = _preferences.readFailedUnlockAttempts() + 1;
+    _sinceFailure = Stopwatch()..start();
     await _preferences.writeFailedUnlockAttempts(attempts);
     await _preferences.writeLastUnlockAttemptAt(DateTime.now().toUtc());
   }
+
+  /// The attempt ended for another reason, such as an unreadable file.
+  Future<void> takeBackFailure() => _preferences.writeFailedUnlockAttempts(
+      max(0, _preferences.readFailedUnlockAttempts() - 1));
 
   Future<void> recordSuccess() async {
     await _preferences.writeFailedUnlockAttempts(0);
@@ -122,8 +136,13 @@ class AuthService {
     if (last == null) {
       return null;
     }
-    final required = _cooldownFor(attempts);
-    final elapsed = DateTime.now().toUtc().difference(last);
-    return elapsed >= required ? null : required - elapsed;
+    final required = waits[min(attempts - warningThreshold, waits.length - 1)];
+    final elapsed =
+        _sinceFailure?.elapsed ?? DateTime.now().toUtc().difference(last);
+    if (elapsed >= required) {
+      return null;
+    }
+    // A clock that was set back must not lock the owner out for longer.
+    return elapsed.isNegative ? required : required - elapsed;
   }
 }

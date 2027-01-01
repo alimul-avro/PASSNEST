@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../application/app_services.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/platform/background.dart';
 import '../../core/platform/system_bridge.dart';
 import '../../core/utils/qr_codes.dart';
 import '../../design/components/pn_feedback.dart';
@@ -34,6 +35,8 @@ class _LocalSyncPageState extends State<LocalSyncPage> {
   bool _busy = false;
   bool _asking = false;
   String _addresses = '';
+  bool _withWindows = false;
+  bool _unrestricted = true;
 
   bool get _phone => Platform.isAndroid;
 
@@ -46,6 +49,19 @@ class _LocalSyncPageState extends State<LocalSyncPage> {
     final sync = _sync = AppScope.of(context).sync;
     sync.ask.addListener(_incoming);
     unawaited(_opened());
+    unawaited(_readBackground());
+  }
+
+  Future<void> _readBackground() async {
+    final withWindows =
+        Platform.isWindows && await Background.instance.startsWithWindows();
+    final unrestricted = await Background.instance.unrestricted();
+    if (mounted) {
+      setState(() {
+        _withWindows = withWindows;
+        _unrestricted = unrestricted;
+      });
+    }
   }
 
   @override
@@ -315,7 +331,7 @@ class _LocalSyncPageState extends State<LocalSyncPage> {
     if (device.otherVersion) {
       return 'Update PASSNEST on both devices';
     }
-    return 'Not reachable now. Syncs when both are open on the same network.';
+    return 'Not reachable now. Connects by itself on the same network.';
   }
 
   @override
@@ -350,6 +366,49 @@ class _LocalSyncPageState extends State<LocalSyncPage> {
                   ),
                   if (sync.enabled) ...<Widget>[
                     const Divider(),
+                    PnSwitchRow(
+                      title: 'Stay connected in the background',
+                      subtitle: _phone
+                          ? 'A quiet notification shows the connection. '
+                              'PASSNEST can be locked meanwhile.'
+                          : 'Closing the window keeps PASSNEST in the tray. It '
+                              'can be locked meanwhile.',
+                      value: services.settings.settings.keepConnected,
+                      onChanged: (on) async {
+                        await services.settings.update(services
+                            .settings.settings
+                            .copyWith(keepConnected: on));
+                        if (mounted) {
+                          setState(() {});
+                        }
+                      },
+                    ),
+                    if (sync.keepConnected && !_phone)
+                      PnSwitchRow(
+                        title: 'Start with Windows',
+                        subtitle: 'In the tray, and locked.',
+                        value: _withWindows,
+                        onChanged: (on) async {
+                          await Background.instance.setStartWithWindows(on);
+                          await _readBackground();
+                        },
+                      ),
+                    if (sync.keepConnected && !_unrestricted)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () async {
+                            await Background.instance.allowBackground();
+                            await Future<void>.delayed(
+                                const Duration(seconds: 4));
+                            await _readBackground();
+                          },
+                          child: const Text(
+                              'Let Android keep it connected while the phone '
+                              'sleeps'),
+                        ),
+                      ),
+                    const Divider(),
                     PnInfoRow(label: 'Device', value: sync.deviceName),
                     if (!_phone && _addresses.isNotEmpty)
                       PnInfoRow(
@@ -373,7 +432,9 @@ class _LocalSyncPageState extends State<LocalSyncPage> {
                   children: <Widget>[
                     const PnSectionHeader(
                       title: 'My devices',
-                      subtitle: 'They sync while both vaults are unlocked.',
+                      subtitle: 'Changes go both ways. While PASSNEST is '
+                          'locked they wait encrypted, and show after the '
+                          'unlock.',
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     if (devices.isEmpty)

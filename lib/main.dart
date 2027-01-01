@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'application/app_services.dart';
 import 'core/errors/app_exception.dart';
+import 'core/platform/background.dart';
 import 'design/theme/app_colors.dart';
 import 'design/theme/app_theme.dart';
 import 'design/brand/passnest_logo.dart';
@@ -11,10 +12,16 @@ import 'design/brand/passnest_logo.dart';
 ///
 /// There are no analytics, telemetry or remote configuration anywhere in the
 /// application. Updates and local sync start only after the person allows them.
-Future<void> main() async {
+///
+/// Android starts it with `--background` after a restart of the phone, when
+/// only local sync is needed. Then the screens wait for a window.
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final window =
+      arguments.contains('--background') ? firstWindow() : Future<void>.value();
   try {
     final services = await AppServices.bootstrap();
+    await window;
     runApp(PassNestApp(services: services));
   } catch (error) {
     runApp(BootFailureApp(message: safeErrorMessage(error)));

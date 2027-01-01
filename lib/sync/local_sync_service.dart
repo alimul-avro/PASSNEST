@@ -6,27 +6,33 @@ import 'package:flutter/widgets.dart';
 import '../application/vault_controller.dart';
 import '../application/vault_session.dart';
 import '../core/errors/app_exception.dart';
+import '../core/platform/background.dart';
 import '../core/security/safe_logger.dart';
 import '../design/theme/theme_controller.dart';
 import 'lan_transport.dart';
 import 'phone_unlock.dart';
+import 'sync_mailbox.dart';
 import 'vault_merge.dart';
 import 'vault_sync_data.dart';
 
-/// Runs local sync while it is switched on and the vault is unlocked.
+/// Runs local sync while it is switched on.
 ///
 /// Each database has its own paired devices. Their keys are in the protected
 /// storage of the system, not in the database. Without paired devices, and
 /// while the sync page is closed, nothing listens on the network.
 ///
-/// On a PC that a phone can unlock, it also runs while the vault is locked, but
-/// then it handles only the messages of [PhoneUnlock].
+/// It goes on while the vault is locked. Then it passes encrypted items between
+/// the other devices and the [SyncMailbox], which it can't read, and handles
+/// the messages of [PhoneUnlock].
 class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
   LocalSyncService({
     required VaultSession session,
     required VaultController vault,
     required SettingsController settings,
+    String? folder,
+    bool allowed = true,
   })  : _session = session,
+        _allowed = allowed,
         _vault = vault,
         _settings = settings {
     phoneUnlock = PhoneUnlock(
@@ -37,6 +43,15 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
       scope: () => _session.secureKeyStore.scope,
       onKey: (key) => _session.unlockWithDeviceKey(key, fromPhone: true),
     )..addListener(_notify);
+    mailbox = SyncMailbox(
+      folder: folder,
+      scope: () => _session.secureKeyStore.scope,
+      readSecret: _session.secureKeyStore.readSecret,
+      writeSecret: _session.secureKeyStore.writeSecret,
+    );
+    if (_allowed) {
+      Background.instance.onNetwork = () => _sync?.resume();
+    }
     _session.addListener(_update);
     _settings.addListener(_update);
     _vault.addListener(_vaultChanged);
@@ -56,6 +71,17 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// Unlocking this PC with a phone, or other PCs with this phone.
   late final PhoneUnlock phoneUnlock;
 
+  /// Changes for devices that are away or locked.
+  late final SyncMailbox mailbox;
+
+  /// What just arrived from another device, to show for a moment.
+  final ValueNotifier<String?> news = ValueNotifier<String?>(null);
+  final Map<String, String> _newItems = <String, String>{};
+  int _untitled = 0;
+  Timer? _newsTimer;
+
+  final bool _allowed;
+  VaultSyncData? _data;
   LanSync? _sync;
   String? _syncPath;
   bool _syncLocked = false;
@@ -68,7 +94,10 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// Someone on the network asks to connect. The sync page shows the question.
   final ValueNotifier<LanAsk?> ask = ValueNotifier<LanAsk?>(null);
 
-  bool get enabled => _settings.settings.localSync;
+  bool get enabled => _allowed && _settings.settings.localSync;
+
+  /// Goes on without a window and while the vault is locked.
+  bool get keepConnected => enabled && _settings.settings.keepConnected;
   bool get running => _sync != null;
   List<LanDevice> get devices => _sync?.devices ?? const <LanDevice>[];
   int get connectedCount => devices.where((d) => d.connected).length;
@@ -101,7 +130,83 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (_sync != null) {
       _changes.add(null);
     }
+    _note();
   }
+
+  /// Keeps what changed for the devices that are away.
+  void _note() {
+    if (enabled &&
+        _session.isUnlocked &&
+        mailbox.ready &&
+        _mailboxPath == _session.storage.path) {
+      unawaited(mailbox.note(VaultMerge(_session.requireDocument()),
+          live: _data?.live ?? const <String>{}));
+    }
+  }
+
+  String? _mailboxPath;
+
+  void _addNews(String title, String from) {
+    if (title.isEmpty) {
+      _untitled++;
+    } else {
+      _newItems[title] = from;
+    }
+    _newsTimer?.cancel();
+    _newsTimer = Timer(const Duration(milliseconds: 900), () {
+      final count = _newItems.length + _untitled;
+      final from = _newItems.values.toSet();
+      final source = from.length == 1 && from.single.isNotEmpty
+          ? from.single
+          : 'your other device';
+      final text = count == 1 && _newItems.isNotEmpty
+          ? 'Synced from $source: ${_newItems.keys.single}'
+          : 'Synced from $source: $count ${count == 1 ? 'change' : 'changes'}';
+      _newItems.clear();
+      _untitled = 0;
+      if (!_disposed && _session.isUnlocked) {
+        news.value = null;
+        news.value = text;
+      }
+    });
+  }
+
+  /// What the tray or the notification says, or null when nothing has to stay.
+  void _showState() {
+    if (!_allowed) {
+      return;
+    }
+    String? text;
+    if (keepConnected && devices.any((device) => !device.off)) {
+      final names = devices.where((d) => d.connected).map((d) => d.name);
+      text = names.isEmpty
+          ? 'Waiting for your ${Platform.isAndroid ? 'PC' : 'devices'}'
+          : 'Connected to ${names.join(', ')}';
+      _kept = true;
+    } else if (enabled && keepConnected && _sync == null) {
+      return; // Between two states, such as a lock.
+    }
+    if (text != null || _kept || !keepConnected) {
+      _kept = text != null;
+      unawaited(Background.instance.keep(text));
+    }
+    final ask = phoneUnlock.ask;
+    unawaited(Background.instance.ask(ask == null ||
+            (_session.isUnlocked &&
+                WidgetsBinding.instance.lifecycleState ==
+                    AppLifecycleState.resumed)
+        ? null
+        : ask.isSetup
+            ? '${ask.computer} wants to use this phone to unlock'
+            : '${ask.computer} asks to be unlocked'));
+  }
+
+  bool _kept = false;
+
+  bool _mayRun(bool locked) =>
+      enabled &&
+      (_session.isUnlocked ||
+          (locked && (keepConnected || !Platform.isAndroid)));
 
   /// Starts or stops, one step after the other.
   void _update() {
@@ -120,12 +225,13 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
     } else {
       _refreshed = null;
       phoneUnlock.locked();
+      mailbox.lock();
     }
-    final wanted =
-        enabled && (_session.isUnlocked || (locked && !Platform.isAndroid));
+    final wanted = _mayRun(locked);
     final path = _session.storage.path;
     final same = path == _syncPath && locked == _syncLocked;
     if (wanted == running && (!wanted || same)) {
+      _showState();
       return;
     }
     // Locking must cut the connections at once.
@@ -142,6 +248,7 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _importTimer = null;
     final sync = _sync;
     _sync = null;
+    _data = null;
     _syncPath = null;
     if (sync != null) {
       sync.onAsk = null;
@@ -156,17 +263,13 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _start() async {
-    bool mayRun() =>
-        !_disposed &&
-        enabled &&
-        (_session.isUnlocked ||
-            (_session.state == VaultState.locked && !Platform.isAndroid));
+    bool mayRun() => !_disposed && _mayRun(_session.state == VaultState.locked);
     if (_sync != null || !mayRun()) {
       return;
     }
     await phoneUnlock.load();
     final locked = !_session.isUnlocked;
-    if (locked && phoneUnlock.phone == null) {
+    if (locked && !keepConnected && phoneUnlock.phone == null) {
       return;
     }
     final name = _secretName;
@@ -179,8 +282,17 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
         (locked && saved == null)) {
       return;
     }
+    await mailbox.load();
+    if (!locked) {
+      await _openMailbox(path);
+    }
+    if (!mayRun() ||
+        path != _session.storage.path ||
+        locked == _session.isUnlocked) {
+      return;
+    }
     late final LanSync sync;
-    final data = VaultSyncData(
+    final data = _data = VaultSyncData(
       merge: () {
         // A connection that ends during a lock must not touch what follows.
         if (_sync != sync) {
@@ -192,6 +304,9 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
       isPhone: Platform.isAndroid,
       changes: _changes.stream,
       onImported: _imported,
+      onItem: _addNews,
+      mailbox: mailbox,
+      locked: locked,
     );
     sync = LanSync(
       app,
@@ -218,6 +333,29 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
     };
     await sync.open(saved);
     _notify();
+  }
+
+  /// Takes over what arrived while the vault was locked.
+  Future<void> _openMailbox(String path) async {
+    await mailbox.unlock(_session.requireDataKey());
+    final mail = await mailbox.mail();
+    if (!_session.isUnlocked || _session.storage.path != path) {
+      return;
+    }
+    _mailboxPath = path;
+    var changed = false;
+    for (final (:data, :from) in mail) {
+      changed = VaultSyncData.import(
+              VaultMerge(_session.requireDocument()), data, from, _addNews) ||
+          changed;
+    }
+    if (changed) {
+      await _vault.saveImported();
+    }
+    if (mailbox.hasMail) {
+      await mailbox.emptied();
+    }
+    _note();
   }
 
   /// Saves once after a group of items arrived.
@@ -288,6 +426,7 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     await _required().remove(device);
+    await mailbox.forgetPeers();
   }
 
   Future<void> setOff(LanDevice device, bool off) =>
@@ -298,15 +437,17 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (!Platform.isAndroid) {
       return;
     }
-    if (state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.paused && !keepConnected) {
       _sync?.pause();
     } else if (state == AppLifecycleState.resumed) {
       _sync?.resume();
+      _showState();
     }
   }
 
   void _notify() {
     if (!_disposed) {
+      _showState();
       notifyListeners();
     }
   }
@@ -320,6 +461,8 @@ class LocalSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _settings.removeListener(_update);
     _vault.removeListener(_vaultChanged);
     phoneUnlock.dispose();
+    _newsTimer?.cancel();
+    news.dispose();
     unawaited(_changes.close());
     super.dispose();
   }

@@ -1,5 +1,6 @@
 package com.passnest.app
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -36,6 +37,9 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /// The engine can go on without this window, for local sync.
+    override fun provideFlutterEngine(context: Context): FlutterEngine = AppEngine.get(context)
+
     /// Keeps vault contents out of screenshots, recordings and the recents view.
     override fun onCreate(savedInstanceState: Bundle?) {
         window.setFlags(
@@ -47,6 +51,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AppEngine.window = this
         AppUpdates.attach(this, flutterEngine)
         systemBridge = SystemBridge(this, flutterEngine)
 
@@ -121,6 +126,19 @@ class MainActivity : FlutterFragmentActivity() {
                     )
                 }
 
+                "openPasskeySettings" -> {
+                    try {
+                        startActivity(
+                            Intent("android.settings.CREDENTIAL_PROVIDER").apply {
+                                data = Uri.parse("package:$packageName")
+                            },
+                        )
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
                 "openAutofillSettings" -> {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                         result.success(false)
@@ -192,9 +210,17 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
-        AutofillBridgeState.liveCredentialResolver = null
-        autofillChannel?.setMethodCallHandler(null)
+        // A newer window may have taken over already.
+        val last = AppEngine.window === this
+        if (last) {
+            AutofillBridgeState.liveCredentialResolver = null
+            autofillChannel?.setMethodCallHandler(null)
+        }
         autofillChannel = null
         super.onDestroy()
+        if (last) {
+            AppEngine.window = null
+            if (!isChangingConfigurations) AppEngine.release(applicationContext)
+        }
     }
 }

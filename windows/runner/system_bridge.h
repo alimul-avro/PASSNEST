@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <memory>
+#include <string>
 
 // The parts of Windows that PASSNEST needs and Flutter doesn't offer: keeping
 // the window out of screenshots, copying secrets past the clipboard history,
@@ -20,8 +21,15 @@ class SystemBridge {
   SystemBridge(const SystemBridge&) = delete;
   SystemBridge& operator=(const SystemBridge&) = delete;
 
-  // Called for every message of the window.
-  void HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+  // Called for every message of the window. Returns true when nothing else
+  // may handle it.
+  bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+
+  // After a start without a window. The icon is the only way to it then.
+  void StartHidden() { SetTray(L"Locked"); }
+
+  // Shows the window of a PASSNEST that already runs from the same file.
+  static bool ShowRunning();
 
  private:
   using Value = flutter::EncodableValue;
@@ -34,9 +42,16 @@ class SystemBridge {
   // The window that was in use before this one, or null.
   HWND WindowBelow() const;
   bool TypeInto(HWND target, const flutter::EncodableList& steps);
+  // Keeps an icon in the tray that says [text], or removes it when empty.
+  void SetTray(const std::wstring& text);
+  void UpdateTray(DWORD action);
+  void TrayMenu();
+  void ShowWindowAgain();
 
   HWND window_;
   bool hotkey_ = false;
+  bool quitting_ = false;
+  std::wstring tray_;
   std::unique_ptr<flutter::MethodChannel<Value>> channel_;
 };
 

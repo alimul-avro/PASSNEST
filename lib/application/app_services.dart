@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 
 import '../autofill/autofill_coordinator.dart';
@@ -116,8 +118,16 @@ class AppServices {
       preferences: preferences,
     );
 
-    final sync =
-        LocalSyncService(session: session, vault: vault, settings: settings);
+    final sync = LocalSyncService(
+      session: session,
+      vault: vault,
+      settings: settings,
+      folder: File(storage.path).parent.path,
+      // The windows for autofill have an engine of their own. Only the app
+      // itself is connected.
+      allowed: WidgetsBinding.instance.platformDispatcher.defaultRouteName !=
+          '/autofill',
+    );
     final autoType = AutoTypeService(
       session: session,
       focusWindow: autofill.windows.focusDesktopWindow,
@@ -157,6 +167,7 @@ class AppServices {
         autoLock.lockNow();
       }
     };
+    system.onLock = autoLock.lockNow;
     system.onAutoType = autoType.request;
     bool? protected;
     bool? shortcut;

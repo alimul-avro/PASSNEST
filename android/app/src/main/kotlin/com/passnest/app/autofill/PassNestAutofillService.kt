@@ -91,7 +91,7 @@ class PassNestAutofillService : AutofillService() {
                     context = this,
                     form = form,
                     title = "PASSNEST · No match for ${form.displayTarget}",
-                    subtitle = "Tap to open PASSNEST and choose a saved item",
+                    subtitle = "Tap to search your saved logins",
                     intentSender = sender,
                 )
                 if (dataset != null) {
@@ -105,8 +105,8 @@ class PassNestAutofillService : AutofillService() {
                 val pickerDataset = AutofillDatasetFactory.buildAuthDataset(
                     context = this,
                     form = form,
-                    title = "Open PASSNEST vault…",
-                    subtitle = "Choose another saved account for ${form.displayTarget}",
+                    title = "Search PASSNEST…",
+                    subtitle = "Find any login by name",
                     intentSender = sender,
                 )
                 if (pickerDataset != null) {

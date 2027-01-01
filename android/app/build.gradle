@@ -69,3 +69,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Passkeys for apps and browsers, on Android 14 and newer.
+    implementation "androidx.credentials:credentials:1.6.0"
+}

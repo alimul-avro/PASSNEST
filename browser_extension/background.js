@@ -159,6 +159,21 @@ async function handle(message, sender) {
       return ask({ action: 'focus_app' });
     case 'PASSNEST_LOCK':
       return tabId === null ? ask({ action: 'lock' }) : { ok: false };
+    case 'PASSNEST_OPEN_SEARCH': {
+      // The search is only in the popup, which pages can't read or control.
+      if (!api.action || typeof api.action.openPopup !== 'function') return { ok: false };
+      try {
+        await api.action.openPopup();
+        return { ok: true };
+      } catch (_) {
+        return { ok: false };
+      }
+    }
+    case 'PASSNEST_SEARCH': {
+      if (tabId !== null) return { ok: false };
+      const tab = await activeTab();
+      return ask({ action: 'search', text: String(message.text || ''), url: (tab && tab.url) || '' });
+    }
     case 'PASSNEST_GENERATE':
       return ask({ action: 'generate_password' });
     case 'PASSNEST_PASSKEY_RESULT':
@@ -216,7 +231,9 @@ async function handle(message, sender) {
     case 'PASSNEST_FILL_ACTIVE_TAB': {
       const tab = await activeTab();
       if (tabId !== null || !tab) return UNSUPPORTED;
-      const answer = await ask({ action: 'get_credential', url: tab.url, recordId });
+      const answer = await ask({
+        action: 'get_credential', url: tab.url, recordId, confirmed: message.confirmed === true,
+      });
       if (!answer.ok || !answer.credential) return answer;
       return toPage(tab, {
         type: 'PASSNEST_APPLY_FILL',

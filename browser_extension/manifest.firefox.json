@@ -56,6 +56,10 @@
     }
   ],
   "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Search PASSNEST"
+    },
     "fill-login": {
       "suggested_key": { "default": "Alt+Shift+U" },
       "description": "Fill in the login"

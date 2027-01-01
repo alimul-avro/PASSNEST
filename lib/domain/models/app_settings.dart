@@ -60,6 +60,7 @@ class AppSettings {
     this.passphraseCapitalize = true,
     this.passphraseIncludeNumber = true,
     this.localSync = false,
+    this.keepConnected = true,
     this.deviceName = '',
     this.screenProtection = true,
     this.lockOnSystemLock = true,
@@ -85,6 +86,9 @@ class AppSettings {
 
   /// Sync with paired devices on the same network. Off until switched on.
   final bool localSync;
+
+  /// Local sync goes on while no window is open.
+  final bool keepConnected;
 
   /// What other devices see. Empty for the name of the system.
   final String deviceName;
@@ -117,6 +121,7 @@ class AppSettings {
     bool? passphraseCapitalize,
     bool? passphraseIncludeNumber,
     bool? localSync,
+    bool? keepConnected,
     String? deviceName,
     bool? screenProtection,
     bool? lockOnSystemLock,
@@ -145,6 +150,7 @@ class AppSettings {
       passphraseIncludeNumber:
           passphraseIncludeNumber ?? this.passphraseIncludeNumber,
       localSync: localSync ?? this.localSync,
+      keepConnected: keepConnected ?? this.keepConnected,
       deviceName: deviceName ?? this.deviceName,
       screenProtection: screenProtection ?? this.screenProtection,
       lockOnSystemLock: lockOnSystemLock ?? this.lockOnSystemLock,
@@ -170,6 +176,7 @@ class AppSettings {
         'passphraseCapitalize': passphraseCapitalize,
         'passphraseIncludeNumber': passphraseIncludeNumber,
         'localSync': localSync,
+        'keepConnected': keepConnected,
         'deviceName': deviceName,
         'screenProtection': screenProtection,
         'lockOnSystemLock': lockOnSystemLock,
@@ -243,6 +250,7 @@ class AppSettings {
       passphraseIncludeNumber: boolValue(
           'passphraseIncludeNumber', fallback.passphraseIncludeNumber),
       localSync: boolValue('localSync', fallback.localSync),
+      keepConnected: boolValue('keepConnected', fallback.keepConnected),
       deviceName: stringValue('deviceName', fallback.deviceName, maxLength: 40),
       screenProtection:
           boolValue('screenProtection', fallback.screenProtection),
@@ -273,6 +281,7 @@ class AppSettings {
       other.passphraseCapitalize == passphraseCapitalize &&
       other.passphraseIncludeNumber == passphraseIncludeNumber &&
       other.localSync == localSync &&
+      other.keepConnected == keepConnected &&
       other.deviceName == deviceName &&
       other.screenProtection == screenProtection &&
       other.lockOnSystemLock == lockOnSystemLock &&
@@ -297,6 +306,7 @@ class AppSettings {
         passphraseCapitalize,
         passphraseIncludeNumber,
         localSync,
+        keepConnected,
         deviceName,
         Object.hash(screenProtection, lockOnSystemLock, autoTypeShortcut),
       );

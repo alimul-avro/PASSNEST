@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -28,6 +29,42 @@ class AndroidAutofillStatus {
   final int apiLevel;
 }
 
+/// An app or browser that asks Android for a passkey.
+@immutable
+class AndroidPasskeyRequest {
+  const AndroidPasskeyRequest({
+    required this.isNew,
+    required this.options,
+    required this.packageName,
+    required this.appOrigin,
+    this.origin,
+    this.clientDataHash,
+  });
+
+  static AndroidPasskeyRequest? of(Object? raw, String packageName) {
+    if (raw is! Map) {
+      return null;
+    }
+    return AndroidPasskeyRequest(
+      isNew: raw['isNew'] == true,
+      options: (jsonDecode('${raw['options']}') as Map).cast<String, Object?>(),
+      packageName: packageName,
+      appOrigin: '${raw['appOrigin']}',
+      origin: raw['origin'] as String?,
+      clientDataHash: raw['clientDataHash'] as Uint8List?,
+    );
+  }
+
+  final bool isNew;
+  final Map<String, Object?> options;
+  final String packageName;
+  final String appOrigin;
+
+  /// The website, when a known browser asks for it.
+  final String? origin;
+  final Uint8List? clientDataHash;
+}
+
 @immutable
 class PendingAndroidAutofillRequest {
   const PendingAndroidAutofillRequest({
@@ -42,7 +79,10 @@ class PendingAndroidAutofillRequest {
     this.preselectedRecordId,
     this.saveUsername = '',
     this.savePassword = '',
+    this.passkey,
   });
+
+  final AndroidPasskeyRequest? passkey;
 
   /// The login that the person typed, when Android asks to save it.
   final String saveUsername;
@@ -135,6 +175,19 @@ class AndroidAutofillBridge {
       return AndroidAutofillStatus.unavailable;
     } on MissingPluginException {
       return AndroidAutofillStatus.unavailable;
+    }
+  }
+
+  /// Gives a passkey answer to Android, which closes this window.
+  Future<void> completePasskey(String json) =>
+      _channel.invokeMethod<void>('completePasskey', json);
+
+  /// Where Android lets the person choose apps for passkeys.
+  Future<bool> openPasskeySettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openPasskeySettings') == true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -243,6 +296,8 @@ class AndroidAutofillBridge {
         preselectedRecordId: raw['preselectedRecordId']?.toString(),
         saveUsername: raw['saveUsername']?.toString() ?? '',
         savePassword: raw['savePassword']?.toString() ?? '',
+        passkey: AndroidPasskeyRequest.of(
+            raw['passkey'], raw['packageName']?.toString() ?? ''),
       );
     } catch (_) {
       return null;

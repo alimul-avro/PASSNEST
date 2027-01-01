@@ -341,6 +341,7 @@ class VaultSession extends ChangeNotifier {
         (keyFileKey == null || newPassphrase.isNotEmpty)) {
       throw ValidationException(assessment.blockingError!);
     }
+    await _authService.enforceThrottle();
     if (!await verifyPassphrase(currentPassphrase,
         keyFileKey: currentKeyFileKey)) {
       await _authService.recordFailure();
@@ -392,12 +393,15 @@ class VaultSession extends ChangeNotifier {
     await _authService.enforceThrottle();
     _setBusy(true);
     try {
+      await _authService.recordFailure();
       await _openWithPassphrase(passphrase, keyFileKey);
       await _authService.recordSuccess();
       _state = VaultState.unlocked;
     } on InvalidPassphraseException {
-      await _authService.recordFailure();
       _state = VaultState.locked;
+      rethrow;
+    } catch (_) {
+      await _authService.takeBackFailure();
       rethrow;
     } finally {
       _setBusy(false);
@@ -763,6 +767,7 @@ class VaultSession extends ChangeNotifier {
     if (!assessment.isValid) {
       throw ValidationException(assessment.blockingError!);
     }
+    await _authService.enforceThrottle();
     final verified = await verifyPassphrase(currentPassphrase);
     if (!verified) {
       await _authService.recordFailure();

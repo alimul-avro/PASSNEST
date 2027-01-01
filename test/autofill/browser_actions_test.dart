@@ -230,6 +230,90 @@ void main() {
     expect(again['status'], 'exists');
   });
 
+  test('an Android app and an Android browser use the same passkeys', () async {
+    final passkeys = bridge.passkeys;
+    const app = 'android:apk-key-hash:abc';
+    Future<Map<String, Object?>> answer(Map<String, Object?> started,
+        {required bool isNew}) async {
+      expect(started['ok'], isTrue, reason: '$started');
+      final request = passkeys.pending!;
+      await passkeys.approve(request, isNew ? null : request.candidates.single);
+      return _map(jsonDecode(
+          PasskeyService.toJson(passkeys.result(request.id), isNew: isNew)));
+    }
+
+    final made = await answer(
+        passkeys.start(isNew: true, url: '', app: app, options: {
+          'rp': {'id': 'example.com', 'name': 'Example'},
+          'user': {
+            'id': toBase64Url([1, 2, 3]),
+            'name': 'me'
+          },
+          'challenge': toBase64Url([9, 9]),
+          'pubKeyCredParams': [
+            {'type': 'public-key', 'alg': -7}
+          ],
+        }),
+        isNew: true);
+    final response = _map(made['response']);
+    expect(
+        _map(jsonDecode(utf8.decode(
+            fromBase64Url(response['clientDataJSON']! as String))))['origin'],
+        app);
+    expect(records().last.valueOf('website'), 'https://example.com');
+
+    // The browser gives the hash of what it signs for.
+    final hash = Uint8List.fromList(hashes.sha256.convert([7]).bytes);
+    final used = await answer(
+        passkeys.start(
+            isNew: false,
+            url: 'https://login.example.com',
+            clientDataHash: hash,
+            options: {
+              'rpId': 'example.com',
+              'challenge': toBase64Url([5]),
+            }),
+        isNew: false);
+    expect(used['id'], made['id']);
+    final signed = _map(used['response']);
+    expect(
+        _verify(
+            fromBase64Url(response['publicKey']! as String),
+            [
+              ...fromBase64Url(signed['authenticatorData']! as String),
+              ...hash,
+            ],
+            fromBase64Url(signed['signature']! as String)),
+        isTrue);
+  });
+
+  test('the search finds any login, and filling it needs a yes', () async {
+    await send({
+      'action': 'save_login',
+      'url': 'https://example.com',
+      'username': 'me',
+      'password': 'first-password',
+    });
+    final id = records().single.id;
+    final found = await send(
+        {'action': 'search', 'text': 'EXAM me', 'url': 'https://other.test'});
+    final item = _map((found['results']! as List).single);
+    expect(item['id'], id);
+    expect(item['belongsHere'], isFalse);
+    expect(jsonEncode(found), isNot(contains('first-password')));
+    final wanted = <String, Object?>{
+      'action': 'get_credential',
+      'url': 'https://other.test',
+      'recordId': id,
+    };
+    expect((await send(wanted))['status'], 'domain_mismatch');
+    final filled = await send({...wanted, 'confirmed': true});
+    expect(_map(filled['credential'])['password'], 'first-password');
+    harness.session.lock();
+    expect(
+        (await send({'action': 'search', 'text': 'exam'}))['status'], 'locked');
+  });
+
   test('a website can not use the passkeys of another', () async {
     for (final url in <String>[
       'https://evil.test',

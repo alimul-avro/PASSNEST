@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:passnest/application/auth_service.dart';
 import 'package:passnest/application/vault_session.dart';
 import 'package:passnest/core/errors/app_exception.dart';
 import 'package:passnest/domain/models/vault_record.dart';
@@ -66,6 +67,30 @@ void main() {
     expect(harness.session.state, VaultState.locked);
     expect(harness.session.documentOrNull, isNull);
     expect(harness.session.failedAttempts, 1);
+  });
+
+  test('each wrong passphrase after the third makes the wait longer', () async {
+    final auth = AuthService(preferences: harness.preferences);
+    final waits = <Duration>[];
+    for (var i = 0; i < 9; i++) {
+      await auth.recordFailure();
+      final wait = auth.remainingCooldown();
+      if (wait != null) {
+        waits.add(wait);
+      }
+    }
+    expect(waits, hasLength(7));
+    expect(waits.first.inSeconds, inInclusiveRange(3, 5));
+    expect(waits.last.inMinutes, inInclusiveRange(59, 60));
+    // A new start of the app doesn't end it.
+    final restarted = AuthService(preferences: harness.preferences);
+    await expectLater(
+        restarted.enforceThrottle(), throwsA(isA<AppException>()));
+    await harness.preferences.writeLastUnlockAttemptAt(
+        DateTime.now().toUtc().subtract(const Duration(minutes: 61)));
+    await restarted.enforceThrottle();
+    await restarted.recordSuccess();
+    expect(restarted.remainingCooldown(), isNull);
   });
 
   test('correct passphrase restores the persisted contents', () async {

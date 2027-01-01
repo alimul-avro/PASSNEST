@@ -188,10 +188,13 @@ class Passkey {
   /// Signs in: signs the question of the website.
   Future<({Uint8List authenticatorData, Uint8List signature})> sign(
       List<int> clientDataJson,
-      {required bool verified}) async {
+      {required bool verified,
+      Uint8List? clientDataHash}) async {
     final data = _authenticatorData(verified: verified);
-    final message = Uint8List.fromList(
-        <int>[...data, ...hashes.sha256.convert(clientDataJson).bytes]);
+    final message = Uint8List.fromList(<int>[
+      ...data,
+      ...clientDataHash ?? hashes.sha256.convert(clientDataJson).bytes,
+    ]);
     final key = _readPem(privateKeyPem);
     if (key.isEd25519) {
       final algorithm = Ed25519();

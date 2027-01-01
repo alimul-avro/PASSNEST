@@ -26,7 +26,11 @@ class PasskeyRequest {
     required this.challenge,
     required this.verified,
     required this.candidates,
+    this.clientDataHash,
   });
+
+  /// Android browsers make the client data themselves and give only its hash.
+  final Uint8List? clientDataHash;
 
   final String id = IdGenerator.newId();
   final bool isNew;
@@ -74,11 +78,21 @@ class PasskeyService extends ChangeNotifier {
   /// Starts a request. The answer is either a refusal or says to wait for
   /// [result]. [options] are the ones of the website, with base64url texts
   /// instead of bytes.
+  ///
+  /// [app] is the origin of an Android app that asks for itself, and takes the
+  /// place of [url]. It names the certificate of the app, so the website
+  /// refuses the answer if the app isn't its own.
   Map<String, Object?> start({
     required bool isNew,
     required String url,
     required Map<String, Object?> options,
+    String? app,
+    Uint8List? clientDataHash,
   }) {
+    final wantedParty = (isNew ? _map(options['rp'])['id'] : options['rpId']);
+    if (app != null) {
+      url = 'https://${wantedParty ?? ''}';
+    }
     final uri = Uri.tryParse(url);
     final host = DomainMatcher.normalizeHost(url);
     final secure = uri != null &&
@@ -89,10 +103,7 @@ class PasskeyService extends ChangeNotifier {
     if (!_session.isUnlocked) {
       return _refuse('locked', 'PASSNEST vault is locked.');
     }
-    final party = (isNew ? _map(options['rp'])['id'] : options['rpId'])
-            ?.toString()
-            .toLowerCase() ??
-        host;
+    final party = wantedParty?.toString().toLowerCase() ?? host;
     if (!mayUse(host: host, relyingParty: party)) {
       return _refuse('wrong_site', 'This passkey belongs to another website.');
     }
@@ -149,7 +160,8 @@ class PasskeyService extends ChangeNotifier {
         isNew ? selection['userVerification'] : options['userVerification'];
     final request = PasskeyRequest._(
       isNew: isNew,
-      origin: uri.origin,
+      origin: app ?? uri.origin,
+      clientDataHash: clientDataHash,
       relyingParty: party,
       userName: '${user['name'] ?? user['displayName'] ?? ''}',
       userHandle: fromBase64Url('${user['id'] ?? ''}'),
@@ -202,6 +214,36 @@ class PasskeyService extends ChangeNotifier {
     return answer;
   }
 
+  /// A [result] in the form that Android passes on to the app or browser.
+  static String toJson(Map<String, Object?> result, {required bool isNew}) {
+    final made = result['credential'];
+    if (made is! Map) {
+      throw ValidationException('${result['message'] ?? 'No passkey.'}');
+    }
+    return jsonEncode(<String, Object?>{
+      'id': made['id'],
+      'rawId': made['id'],
+      'type': 'public-key',
+      'authenticatorAttachment': 'platform',
+      'clientExtensionResults': <String, Object?>{
+        if (isNew) 'credProps': <String, Object?>{'rk': true},
+      },
+      'response': <String, Object?>{
+        'clientDataJSON': made['clientDataJSON'],
+        'authenticatorData': made['authenticatorData'],
+        if (isNew) ...<String, Object?>{
+          'attestationObject': made['attestationObject'],
+          'publicKey': made['publicKey'],
+          'publicKeyAlgorithm': made['algorithm'],
+          'transports': <String>['internal'],
+        } else ...<String, Object?>{
+          'signature': made['signature'],
+          'userHandle': made['userHandle'],
+        },
+      },
+    });
+  }
+
   void cancel(String requestId) {
     final request = _current;
     if (request != null && request.id == requestId) {
@@ -239,7 +281,8 @@ class PasskeyService extends ChangeNotifier {
       if (passkey == null || passkey.relyingParty != request.relyingParty) {
         throw const ValidationException('This login has no passkey for it.');
       }
-      final signed = await passkey.sign(clientData, verified: request.verified);
+      final signed = await passkey.sign(clientData,
+          verified: request.verified, clientDataHash: request.clientDataHash);
       _finish(request, <String, Object?>{
         'ok': true,
         'status': 'done',
@@ -263,7 +306,11 @@ class PasskeyService extends ChangeNotifier {
       final fresh = VaultRecord.create(
               type: RecordType.login, title: request.relyingParty)
           .withFieldValue('username', request.userName)
-          .withFieldValue('website', request.origin);
+          .withFieldValue(
+              'website',
+              request.origin.startsWith('android:')
+                  ? 'https://${request.relyingParty}'
+                  : request.origin);
       await _vault.addRecord(
           fresh.copyWith(fields: [...fresh.fields, ...passkey.toFields()]));
     } else {

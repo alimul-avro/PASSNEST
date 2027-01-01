@@ -11,6 +11,7 @@ import '../core/errors/app_exception.dart';
 import '../core/security/safe_logger.dart';
 import '../data/preferences_store.dart';
 import '../domain/generator/password_generator.dart';
+import '../domain/models/record_type.dart';
 
 import 'autofill_matcher.dart';
 import 'autofill_models.dart';
@@ -105,6 +106,9 @@ class WindowsAutofillBridge {
   final String _appVersion;
   final MethodChannel _channel;
   bool _bound = false;
+
+  /// When the extension of a browser last asked something.
+  final ValueNotifier<DateTime?> lastContact = ValueNotifier<DateTime?>(null);
 
   bool get isSupportedPlatform => !kIsWeb && Platform.isWindows;
 
@@ -225,6 +229,8 @@ class WindowsAutofillBridge {
     final payload = rawPayload.cast<String, Object?>();
     final action = payload['action']?.toString() ?? '';
 
+    lastContact.value = DateTime.now();
+
     // Always enforce auto-lock timeout before evaluating vault state.
     await _autoLock.checkTimeout();
 
@@ -299,11 +305,23 @@ class WindowsAutofillBridge {
             'message': 'PASSNEST vault is locked.',
           };
         }
-        final credential = AutofillMatcher.resolveCredential(
+        final records = _session.requireDocument().records;
+        var credential = AutofillMatcher.resolveCredential(
           recordId: recordId,
           query: AutofillQuery(url: url),
-          records: _session.requireDocument().records,
+          records: records,
         );
+        // Found with the search of the extension, which asked the person
+        // whether it belongs to this website.
+        if (credential == null && payload['confirmed'] == true) {
+          final chosen = records
+              .where((r) => r.id == recordId && r.type == RecordType.login)
+              .firstOrNull;
+          if (chosen != null) {
+            credential =
+                AutofillMatcher.credentialOf(chosen, records, normalizedHost);
+          }
+        }
         if (credential == null) {
           SafeLogger.securityEvent(
             'windows_autofill_domain_mismatch',
@@ -324,6 +342,52 @@ class WindowsAutofillBridge {
           'status': 'unlocked',
           'normalizedHost': normalizedHost,
           'credential': credential.toJson(),
+        };
+
+      case 'search':
+        if (!_session.isUnlocked) {
+          return const <String, Object?>{
+            'ok': false,
+            'status': 'locked',
+            'message': 'PASSNEST vault is locked.',
+          };
+        }
+        final words = '${payload['text'] ?? ''}'
+            .toLowerCase()
+            .split(RegExp(r'\s+'))
+            .where((word) => word.isNotEmpty)
+            .toList();
+        if (words.isEmpty) {
+          return const <String, Object?>{
+            'ok': true,
+            'results': <Object?>[],
+          };
+        }
+        _autoLock.registerActivity();
+        final own = AutofillMatcher.findMatches(
+          query: AutofillQuery(url: '${payload['url'] ?? ''}'),
+          records: _session.requireDocument().records,
+        ).map((match) => match.record.id).toSet();
+        return <String, Object?>{
+          'ok': true,
+          'results': <Object?>[
+            for (final record in _session
+                .requireDocument()
+                .records
+                .where((r) =>
+                    r.type == RecordType.login &&
+                    words.every(r.searchableText.contains))
+                .take(20))
+              <String, Object?>{
+                'id': record.id,
+                'title': record.title,
+                'username': record.valueOf('username').trim(),
+                'website':
+                    DomainMatcher.normalizeHost(record.valueOf('website')) ??
+                        '',
+                'belongsHere': own.contains(record.id),
+              },
+          ],
         };
 
       case 'lock':

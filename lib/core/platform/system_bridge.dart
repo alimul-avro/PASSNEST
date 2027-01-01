@@ -20,6 +20,8 @@ class SystemBridge {
         switch (call.method) {
           case 'systemLocked':
             onSystemLocked?.call();
+          case 'lock':
+            onLock?.call();
           case 'autoType':
             final window = _window(call.arguments);
             if (window != null) {
@@ -36,6 +38,9 @@ class SystemBridge {
 
   /// Windows was locked, or the PC goes to sleep.
   void Function()? onSystemLocked;
+
+  /// Lock was chosen in the menu of the tray icon.
+  void Function()? onLock;
 
   /// The auto-type shortcut was pressed in another window.
   void Function(OtherWindow window)? onAutoType;

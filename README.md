@@ -104,7 +104,8 @@ Choose **Open a database** and select your `.kdbx` file. PASSNEST keeps everythi
 | Password health and leak check | Yes |
 | Browser extension with saving, codes and passkeys | Yes (Edge tested, Firefox not) |
 | Auto-type | Windows |
-| Android Autofill, also saving | Yes (not yet run on a phone) |
+| Android Autofill, also saving and searching | Yes (not yet run on a phone) |
+| Passkeys for Android apps and browsers | Android 14 or newer (not yet run on a phone) |
 | Sync without a cloud | Yes, see below |
 | Unlock the PC with the phone | Yes, see below |
 | SSH agent, YubiKey, website icons | No |
@@ -115,11 +116,13 @@ Choose **Open a database** and select your `.kdbx` file. PASSNEST keeps everythi
 
 1. Turn on **Local sync** on both devices.
 2. Connect them with the code on the PC, or search and compare the number that both show.
-3. Changes then travel at once while both vaults are unlocked. If one item changed on both, the newer change wins and the other stays in the history.
+3. Changes then travel by themselves in both directions. PASSNEST stays in the tray of Windows and runs in the background on Android, and connects again after a break. If one item changed on both, the newer change wins and the other stays in the history.
+
+While PASSNEST is locked, it can't read what arrives. Changes wait encrypted and show after the unlock.
 
 Everything is encrypted from end to end, with a new key for each connection. PASSNEST accepts only addresses of your own network.
 
-**Unlock this PC with your phone** is on the same page of the PC. The phone makes a passkey that never leaves it. On the lock screen of the PC choose **Unlock with** your phone, open PASSNEST on the phone, compare the number and allow it with your fingerprint. The passphrase keeps working, and you can remove the phone at any time.
+**Unlock this PC with your phone** is on the same page of the PC. The phone makes a passkey that never leaves it. On the lock screen of the PC choose **Unlock with** your phone, tap the notification on the phone, compare the number and allow it with your fingerprint. The passphrase keeps working, and you can remove the phone at any time.
 
 ---
 

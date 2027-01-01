@@ -12,6 +12,7 @@ import '../../design/components/pn_foundation.dart';
 import '../../design/components/pn_inputs.dart';
 import '../../design/theme/app_colors.dart';
 import '../../design/theme/app_typography.dart';
+import 'extension_install_dialog.dart';
 
 /// Cross-platform Autofill Setup, Status, Supported Browsers & Troubleshooting.
 class AutofillScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _AutofillScreenState extends State<AutofillScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _initialized = false;
+  late final List<InstalledBrowser> _browsers =
+      _isWindows ? InstalledBrowser.find() : const <InstalledBrowser>[];
 
   bool get _isAndroid => !kIsWeb && Platform.isAndroid;
   bool get _isWindows => !kIsWeb && Platform.isWindows;
@@ -293,6 +296,26 @@ class _AutofillScreenState extends State<AutofillScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           if (_isWindows) ...<Widget>[
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: <Widget>[
+                for (final browser in _browsers)
+                  PnButton(
+                    label: 'Install in ${browser.name}',
+                    icon: Icons.extension_outlined,
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            await installExtension(context, browser);
+                            if (mounted) {
+                              await _refreshStatus();
+                            }
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
             PnInfoRow(
               label: 'Local IPC pipe',
               value: _windowsStatus.pipeRunning
@@ -396,6 +419,7 @@ class _AutofillScreenState extends State<AutofillScreen> {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
+            'The buttons above lead through this. By hand:\n'
             '1. Click "Register Native Messaging Host" above (writes per-user HKCU registry keys; no admin rights required).\n'
             '2. Open edge://extensions, chrome://extensions, or brave://extensions and turn on Developer mode.\n'
             '3. Click "Load unpacked" and choose the folder browser_extension next to passnest.exe.\n'
@@ -445,6 +469,30 @@ class _AutofillScreenState extends State<AutofillScreen> {
                 ),
               ],
             ),
+            if (_androidStatus.apiLevel >= 34) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PnButton(
+                  label: 'Use PASSNEST for passkeys',
+                  icon: Icons.key_rounded,
+                  variant: PnButtonVariant.secondary,
+                  onPressed: () async {
+                    final opened = await AppScope.of(context)
+                        .autofill
+                        .android
+                        .openPasskeySettings();
+                    if (!opened && context.mounted) {
+                      showPnToast(
+                          context,
+                          'Open Android Settings → Passwords, passkeys & '
+                          'accounts, and turn on PASSNEST.',
+                          kind: PnToastKind.warning);
+                    }
+                  },
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
           ],
           const PnInfoRow(

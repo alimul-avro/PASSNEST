@@ -58,6 +58,9 @@ No `cookies`, `webRequest`, or external host/network permissions are requested.
 
 ## Installing
 
+In PASSNEST, open **Autofill** and choose **Install in** your browser. PASSNEST prepares everything, opens the
+browser and shows the steps that browsers let only you do. To do it all by hand:
+
 The Windows download has the extension in its `browser_extension` folder. In Chrome, Edge or Brave, open the
 extensions page, turn on **Developer mode**, choose **Load unpacked** and select that folder. Then open
 **PASSNEST → Autofill** and choose **Register Native Messaging Host**. If you use KeePassXC-Browser as well,
@@ -68,7 +71,9 @@ turn one of the two off, so that they don't both offer logins and passkeys.
 - Offers to save new logins and to update changed passwords.
 - Fills one-time codes, also into six separate fields, and new passwords.
 - Creates and uses passkeys. PASSNEST asks in its own window each time.
-- Shortcuts: Alt+Shift+U fills the login, Alt+Shift+O the code, Alt+Shift+G a new password.
+- Searches all logins from the popup. A login of another website needs a second click, after a warning.
+- Shortcuts: Alt+Shift+P opens the search, Alt+Shift+U fills the login, Alt+Shift+O the code, Alt+Shift+G a
+  new password.
 - Ignores clicks on suggestions that a page has hidden or covered.
 
 Tested in Microsoft Edge with an automated run of 15 checks. Version 1.0 has not been run in Firefox.

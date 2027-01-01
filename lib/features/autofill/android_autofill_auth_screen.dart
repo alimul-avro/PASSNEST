@@ -19,6 +19,7 @@ import '../../design/theme/app_colors.dart';
 import '../../domain/models/record_type.dart';
 import '../../domain/models/vault_record.dart';
 import '../databases/key_file_row.dart';
+import 'android_passkey_view.dart';
 
 /// Focused Android Autofill authentication and account-picker screen hosted by
 /// `AutofillAuthActivity` (initial route `/autofill`).
@@ -48,7 +49,7 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
   bool _busy = false;
   String? _error;
   bool _biometricAvailable = false;
-  bool _showManualSearch = false;
+
   ChosenKeyFile? _keyFile;
   bool _initialized = false;
 
@@ -315,6 +316,11 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
                       return _buildUnlockView(context);
                     }
                     final pending = _pending;
+                    final passkey = pending?.passkey;
+                    if (passkey != null) {
+                      return AndroidPasskeyView(
+                          request: passkey, onClose: _cancel);
+                    }
                     if (pending != null && pending.isSave) {
                       return _buildSaveView(context, pending);
                     }
@@ -340,15 +346,17 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
             children: <Widget>[
               PnBadge(
                 label:
-                    '${_pending?.isSave ?? false ? 'Save login' : 'Autofill request'} · $target',
+                    '${_pending?.passkey != null ? 'Passkey' : _pending?.isSave ?? false ? 'Save login' : 'Autofill request'} · $target',
                 icon: Icons.phonelink_lock_rounded,
                 color: colors.accent,
               ),
               const SizedBox(height: AppSpacing.lg),
               Text(
-                _pending?.isSave ?? false
-                    ? 'Unlock PASSNEST to save'
-                    : 'Unlock PASSNEST to autofill',
+                _pending?.passkey != null
+                    ? 'Unlock PASSNEST for your passkey'
+                    : _pending?.isSave ?? false
+                        ? 'Unlock PASSNEST to save'
+                        : 'Unlock PASSNEST to autofill',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -435,11 +443,14 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
     );
 
     final queryText = _searchController.text.trim().toLowerCase();
-    final manualRecords = _showManualSearch
+    final words =
+        queryText.split(RegExp(r'\s+')).where((word) => word.isNotEmpty);
+    final searching = words.isNotEmpty;
+    final found = searching
         ? services.vault.records
             .where((r) =>
                 r.type == RecordType.login &&
-                (queryText.isEmpty || r.searchableText.contains(queryText)))
+                words.every(r.searchableText.contains))
             .take(25)
             .toList(growable: false)
         : const <VaultRecord>[];
@@ -476,21 +487,59 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (matches.isEmpty) ...<Widget>[
+        PnTextField(
+          controller: _searchController,
+          label: 'Search all logins',
+          hint: 'Name, website or user name',
+          autofocus: matches.isEmpty,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (searching) ...<Widget>[
+          if (found.isEmpty)
+            Text('Nothing found', style: Theme.of(context).textTheme.bodySmall),
+          for (final record in found) ...<Widget>[
+            PnCard(
+              onTap: () {
+                final match =
+                    matches.where((m) => m.record.id == record.id).firstOrNull;
+                match == null
+                    ? _selectManualRecord(record)
+                    : _selectMatch(match);
+              },
+              child: Row(
+                children: <Widget>[
+                  PnAvatar(initials: record.initials, size: 34),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(record.title,
+                            style: Theme.of(context).textTheme.titleSmall),
+                        Text(
+                          record.subtitle,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: colors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 18),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+        ] else if (matches.isEmpty) ...<Widget>[
           PnCard(
             child: PnEmptyState(
               icon: Icons.search_off_rounded,
               title: 'No matching credential for ${pending.displayTarget}',
               message:
-                  'PASSNEST only suggests logins that match this exact domain or Android app package.',
-              action: PnButton(
-                label: _showManualSearch
-                    ? 'Hide manual search'
-                    : 'Search vault manually',
-                variant: PnButtonVariant.secondary,
-                onPressed: () =>
-                    setState(() => _showManualSearch = !_showManualSearch),
-              ),
+                  'PASSNEST only suggests logins that match this exact domain or Android app package. Search above for any other.',
             ),
           ),
         ] else ...<Widget>[
@@ -527,55 +576,6 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-          ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () =>
-                  setState(() => _showManualSearch = !_showManualSearch),
-              child: Text(_showManualSearch
-                  ? 'Hide manual search'
-                  : 'Choose a different login manually…'),
-            ),
-          ),
-        ],
-        if (_showManualSearch) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          PnTextField(
-            controller: _searchController,
-            label: 'Search saved logins',
-            hint: 'Filter by title, website, or username',
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (final record in manualRecords) ...<Widget>[
-            PnCard(
-              onTap: () => _selectManualRecord(record),
-              child: Row(
-                children: <Widget>[
-                  PnAvatar(initials: record.initials, size: 34),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(record.title,
-                            style: Theme.of(context).textTheme.titleSmall),
-                        Text(
-                          record.subtitle,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: colors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 18),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
           ],
         ],
       ],

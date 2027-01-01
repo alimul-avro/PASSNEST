@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'application/app_services.dart';
+import 'design/components/pn_feedback.dart';
 import 'design/theme/app_theme.dart';
 import 'features/autofill/android_autofill_auth_screen.dart';
 import 'features/autofill/passkey_dialog.dart';
@@ -37,6 +38,21 @@ class _PassNestAppState extends State<PassNestApp> {
     widget.services.autoType.addListener(_showAutoType);
     widget.services.autofill.windows.passkeys.addListener(_showPasskey);
     widget.services.sync.phoneUnlock.addListener(_showPhoneAsk);
+    widget.services.sync.news.addListener(_showNews);
+  }
+
+  /// Tells what another device just changed.
+  void _showNews() {
+    final text = widget.services.sync.news.value;
+    final at = _navigatorKey.currentState?.overlay?.context;
+    if (text != null &&
+        at != null &&
+        at.mounted &&
+        widget.services.session.isUnlocked &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden) {
+      showPnToast(at, text, kind: PnToastKind.success);
+    }
   }
 
   bool _phoneAskOpen = false;
@@ -98,6 +114,7 @@ class _PassNestAppState extends State<PassNestApp> {
     widget.services.autoType.removeListener(_showAutoType);
     widget.services.autofill.windows.passkeys.removeListener(_showPasskey);
     widget.services.sync.phoneUnlock.removeListener(_showPhoneAsk);
+    widget.services.sync.news.removeListener(_showNews);
     super.dispose();
   }
 

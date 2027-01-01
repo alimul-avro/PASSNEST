@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
+import '../../application/auth_service.dart';
 import '../../application/biometric_service.dart';
 import '../../application/database_service.dart';
 import '../../core/constants/app_metrics.dart';
@@ -298,7 +299,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
             PnNotice(
               message: attempts == 1
                   ? '1 failed attempt. Keys are derived slowly to make guessing expensive.'
-                  : '$attempts failed attempts. Unlocking will slow down after 3.',
+                  : '$attempts failed attempts. After the next one you have to wait, and longer each time.',
               tone: PnToastKind.warning,
               icon: Icons.timer_outlined,
             ),
@@ -307,7 +308,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
             const SizedBox(height: AppSpacing.md),
             PnNotice(
               message:
-                  'Too many failed attempts. Try again in ${cooldown.inSeconds + 1} seconds.',
+                  'Too many failed attempts. Try again in ${AuthService.describe(cooldown)}.',
               tone: PnToastKind.error,
               icon: Icons.hourglass_bottom_rounded,
             ),

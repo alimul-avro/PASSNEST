@@ -92,22 +92,84 @@ function showMatches(matches) {
   );
 }
 
+let searchCount = 0;
+
+/** Finds logins of any website. One that isn't made for this page needs a second click. */
+async function search() {
+  const text = $('search').value.trim();
+  const count = ++searchCount;
+  clearFeedback();
+  if (!text) {
+    await loadState();
+    return;
+  }
+  const answer = await send({ type: 'PASSNEST_SEARCH', text });
+  if (count !== searchCount) return;
+  if (!answer || !answer.ok) {
+    await loadState();
+    return;
+  }
+  const results = Array.isArray(answer.results) ? answer.results : [];
+  if (results.length === 0) {
+    showMessage('Nothing found', 'No login has these words in its name, website or user name.');
+    return;
+  }
+  const here = siteHost.textContent;
+  content.replaceChildren(
+    ...results.map((item) => {
+      const card = el('div', 'card');
+      const actions = el('div', 'actions');
+      const fill = (confirmed) => send({ type: 'PASSNEST_FILL_ACTIVE_TAB', recordId: item.id, confirmed });
+      if (item.belongsHere) {
+        actions.append(button('Fill in', 'primary', () => fill(false)));
+      } else {
+        const first = el('button', 'btn btn-secondary', 'Fill in');
+        first.type = 'button';
+        first.addEventListener('click', () => {
+          const warning = el(
+            'p',
+            'card-sub',
+            `This login is for ${item.website || 'no website'}, and this page is ${here}. Continue only if you trust this page.`
+          );
+          actions.replaceChildren(button('Fill in anyway', 'primary', () => fill(true)));
+          actions.before(warning);
+        });
+        actions.append(first);
+      }
+      card.append(
+        el('div', 'card-title', item.title || 'Saved login'),
+        el('div', 'card-sub', [item.username, item.website].filter(Boolean).join(' · ') || 'No user name'),
+        actions
+      );
+      return card;
+    })
+  );
+}
+
+let searchTimer = 0;
+$('search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(search, 120);
+});
+
 async function loadState() {
   clearFeedback();
   setBadge('Checking…', 'muted');
   const answer = await send({ type: 'PASSNEST_LIST_MATCHES' });
   siteHost.textContent = (answer && answer.normalizedHost) || '—';
   await showSettings(answer && answer.normalizedHost);
+  $('searchBar').hidden = !(answer && answer.ok);
 
   if (answer && answer.ok) {
     setBadge('Unlocked', 'ok');
+    $('search').focus();
     const matches = Array.isArray(answer.matches) ? answer.matches : [];
     if (matches.length > 0) {
       showMatches(matches);
     } else {
       showMessage(
         'No login for this website',
-        'Log in as usual, and PASSNEST offers to save it. Logins of other websites are never filled in here.'
+        'Log in as usual, and PASSNEST offers to save it. To use a login of another website, search for it above.'
       );
     }
     return;
@@ -172,5 +234,8 @@ $('lockBtn').addEventListener('click', async () => {
   await send({ type: 'PASSNEST_LOCK' });
   loadState();
 });
-$('refreshBtn').addEventListener('click', loadState);
+$('refreshBtn').addEventListener('click', () => {
+  $('search').value = '';
+  loadState();
+});
 loadState();

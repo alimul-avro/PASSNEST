@@ -236,13 +236,24 @@
     const offersNew = response.ok && kind === 'login' && newPasswordFields(input).includes(input);
     const useful = matches.filter((m) => (kind === 'code' ? m.hasCode : true));
     const locked = response.status === 'locked';
-    if (useful.length === 0 && !offersNew && !locked) return;
+    if (useful.length === 0 && kind !== 'login' && !locked) return;
 
     const rect = input.getBoundingClientRect();
     const place = {
       left: Math.max(8, Math.min(rect.left, window.innerWidth - 310)),
       top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 200)),
     };
+    // With nothing but the search to offer, the box must not cover the next field.
+    if (useful.length === 0 && !offersNew && !locked) {
+      if (rect.right + 316 <= window.innerWidth) {
+        place.left = rect.right + 6;
+        place.top = Math.max(8, rect.top);
+      } else if (rect.top >= 110) {
+        place.top = rect.top - 102;
+      } else {
+        return;
+      }
+    }
     popover = ui.show(`PASSNEST · ${window.location.hostname}`, place, (box, onClick) => {
       if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost') {
         box.append(ui.el('div', 'warn', 'This page is not encrypted. Others in the network can read what you send.'));
@@ -274,6 +285,12 @@
             if (answer && answer.ok && answer.credential) applyCredentialFill(answer.credential, false);
           });
         }
+      }
+      if (kind === 'login') {
+        addItem(list, onClick, '🔍 Search PASSNEST…', 'Find any login by name', async () => {
+          const answer = await send({ type: 'PASSNEST_OPEN_SEARCH' });
+          if (!answer || !answer.ok) ui.notice('Click the PASSNEST icon next to the address bar to search.');
+        });
       }
     });
   }

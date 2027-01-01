@@ -1,7 +1,10 @@
 #include "system_bridge.h"
 
 #include <flutter/standard_method_codec.h>
+#include <shellapi.h>
 #include <wtsapi32.h>
+
+#include "resource.h"
 
 #include <atomic>
 #include <string>
@@ -19,6 +22,47 @@ using flutter::EncodableMap;
 using flutter::EncodableValue;
 
 constexpr int kHotkeyId = 0x504e;
+constexpr UINT kTrayId = 1;
+constexpr UINT kTrayMessage = WM_APP + 0x4e;
+constexpr wchar_t kRunKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kRunName[] = L"PASSNEST";
+
+UINT ShowMessage() {
+  static const UINT message = ::RegisterWindowMessageW(L"PASSNEST.Show");
+  return message;
+}
+
+// Explorer sends it after it started again, when all icons are gone.
+UINT TaskbarMessage() {
+  static const UINT message = ::RegisterWindowMessageW(L"TaskbarCreated");
+  return message;
+}
+
+std::wstring OwnPath() {
+  std::wstring path(32768, L'\0');
+  path.resize(::GetModuleFileNameW(nullptr, path.data(),
+                                   static_cast<DWORD>(path.size())));
+  return path;
+}
+
+bool SetStartWithWindows(bool on) {
+  if (!on) {
+    const LSTATUS status =
+        ::RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunName);
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+  }
+  const std::wstring command = L"\"" + OwnPath() + L"\" --hidden";
+  return ::RegSetKeyValueW(
+             HKEY_CURRENT_USER, kRunKey, kRunName, REG_SZ, command.c_str(),
+             static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) ==
+         ERROR_SUCCESS;
+}
+
+bool StartsWithWindows() {
+  return ::RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunName, RRF_RT_REG_SZ,
+                        nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+}
 
 std::wstring Wide(const std::string& text) {
   if (text.empty()) return L"";
@@ -172,17 +216,115 @@ SystemBridge::SystemBridge(HWND window, flutter::FlutterEngine* engine)
 
 SystemBridge::~SystemBridge() {
   SetHotkey(false);
+  SetTray(L"");
   ::WTSUnRegisterSessionNotification(window_);
   channel_->SetMethodCallHandler(nullptr);
 }
 
-void SystemBridge::HandleMessage(UINT message, WPARAM wparam, LPARAM) {
+bool SystemBridge::ShowRunning() {
+  const std::wstring own = OwnPath();
+  HWND window = nullptr;
+  while ((window = ::FindWindowExW(nullptr, window,
+                                   L"FLUTTER_RUNNER_WIN32_WINDOW",
+                                   L"PASSNEST")) != nullptr) {
+    DWORD id = 0;
+    ::GetWindowThreadProcessId(window, &id);
+    const HANDLE process =
+        ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (process == nullptr) continue;
+    std::wstring path(32768, L'\0');
+    DWORD size = static_cast<DWORD>(path.size());
+    const bool known =
+        ::QueryFullProcessImageNameW(process, 0, path.data(), &size) != 0;
+    ::CloseHandle(process);
+    path.resize(known ? size : 0);
+    if (::_wcsicmp(path.c_str(), own.c_str()) != 0) continue;
+    ::AllowSetForegroundWindow(id);
+    ::PostMessageW(window, ShowMessage(), 0, 0);
+    return true;
+  }
+  return false;
+}
+
+void SystemBridge::UpdateTray(DWORD action) {
+  NOTIFYICONDATAW data = {};
+  data.cbSize = sizeof(data);
+  data.hWnd = window_;
+  data.uID = kTrayId;
+  data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  data.uCallbackMessage = kTrayMessage;
+  data.hIcon = static_cast<HICON>(::LoadImageW(
+      ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON),
+      LR_SHARED));
+  ::wcsncpy_s(data.szTip, (L"PASSNEST: " + tray_).c_str(), _TRUNCATE);
+  ::Shell_NotifyIconW(action, &data);
+}
+
+void SystemBridge::SetTray(const std::wstring& text) {
+  if (text == tray_) return;
+  const bool had = !tray_.empty();
+  tray_ = text;
+  if (!text.empty()) {
+    UpdateTray(had ? NIM_MODIFY : NIM_ADD);
+    return;
+  }
+  UpdateTray(NIM_DELETE);
+  // Without the icon nobody could reach a hidden window.
+  if (!quitting_ && !::IsWindowVisible(window_) && ::IsWindow(window_)) {
+    ::ShowWindow(window_, SW_SHOWMINNOACTIVE);
+  }
+}
+
+void SystemBridge::ShowWindowAgain() {
+  ::ShowWindow(window_, ::IsIconic(window_) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(window_);
+}
+
+void SystemBridge::TrayMenu() {
+  const HMENU menu = ::CreatePopupMenu();
+  ::AppendMenuW(menu, MF_STRING, 1, L"Open PASSNEST");
+  ::AppendMenuW(menu, MF_STRING, 2, L"Lock");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, 3, L"Quit");
+  ::SetMenuDefaultItem(menu, 1, FALSE);
+  POINT at;
+  ::GetCursorPos(&at);
+  ::SetForegroundWindow(window_);  // So that a click elsewhere closes it.
+  const int chosen = ::TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                      at.x, at.y, 0, window_, nullptr);
+  ::DestroyMenu(menu);
+  if (chosen == 1) {
+    ShowWindowAgain();
+  } else if (chosen == 2) {
+    channel_->InvokeMethod("lock", std::make_unique<Value>());
+  } else if (chosen == 3) {
+    quitting_ = true;
+    ::PostMessageW(window_, WM_CLOSE, 0, 0);
+  }
+}
+
+bool SystemBridge::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
+  if (message == ShowMessage()) {
+    ShowWindowAgain();
+    return true;
+  }
+  if (message == TaskbarMessage() && !tray_.empty()) {
+    UpdateTray(NIM_ADD);
+  } else if (message == WM_CLOSE && !tray_.empty() && !quitting_) {
+    ::ShowWindow(window_, SW_HIDE);
+    return true;
+  } else if (message == kTrayMessage) {
+    if (LOWORD(lparam) == WM_LBUTTONUP) ShowWindowAgain();
+    if (LOWORD(lparam) == WM_RBUTTONUP) TrayMenu();
+    return true;
+  }
   if ((message == WM_WTSSESSION_CHANGE && wparam == WTS_SESSION_LOCK) ||
       (message == WM_POWERBROADCAST && wparam == PBT_APMSUSPEND)) {
     channel_->InvokeMethod("systemLocked", std::make_unique<Value>());
   } else if (message == WM_HOTKEY && wparam == kHotkeyId) {
     const HWND target = ::GetForegroundWindow();
-    if (target == nullptr || target == window_) return;
+    if (target == nullptr || target == window_) return false;
     channel_->InvokeMethod(
         "autoType",
         std::make_unique<Value>(EncodableMap{
@@ -190,6 +332,7 @@ void SystemBridge::HandleMessage(UINT message, WPARAM wparam, LPARAM) {
             {Value("title"), Value(Utf8(TitleOf(target)))},
         }));
   }
+  return false;
 }
 
 void SystemBridge::HandleCall(
@@ -206,6 +349,15 @@ void SystemBridge::HandleCall(
       done = ::SetWindowDisplayAffinity(window_, WDA_MONITOR);
     }
     result->Success(Value(done != FALSE));
+  } else if (name == "setTray") {
+    const auto* text = std::get_if<std::string>(call.arguments());
+    SetTray(text == nullptr ? L"" : Wide(*text));
+    result->Success(Value(true));
+  } else if (name == "setStartWithWindows") {
+    const auto* on = std::get_if<bool>(call.arguments());
+    result->Success(Value(SetStartWithWindows(on != nullptr && *on)));
+  } else if (name == "startsWithWindows") {
+    result->Success(Value(StartsWithWindows()));
   } else if (name == "copySecret") {
     const auto* text = std::get_if<std::string>(call.arguments());
     result->Success(Value(text != nullptr && CopySecret(Wide(*text))));
