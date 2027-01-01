@@ -33,7 +33,8 @@
 3. **App ↔ OS keystore**: a single 32-byte data key, protected by the platform.
 4. **App ↔ file picker**: only encrypted `.pnvault` bytes, chosen by the user.
 
-There is no network boundary, because there is no network code.
+The only network boundary is the updater. It contacts GitHub, only when the person allows internet access, and installs
+only files signed with the project's own key. It never reads the vault.
 
 ## 4. Explicitly out of scope
 
@@ -57,7 +58,7 @@ There is no network boundary, because there is no network code.
 ## 6. Security claims we do and do not make
 
 **We claim:** standard primitives, authenticated encryption, memory-hard KDF, no plaintext at
-rest, no network, no recovery backdoor, tamper detection, cross-platform format parity.
+rest, no network use except optional updates, no recovery backdoor, tamper detection, cross-platform format parity.
 
 **We do not claim:** formal verification, independent audit, certification, resistance to a
 compromised OS, or protection from a user who shares their passphrase.
