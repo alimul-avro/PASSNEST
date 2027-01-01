@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:passnest/sync/lan_transport.dart';
 
 /// Enforces the network policy and no-placeholder rules at source level.
 void main() {
@@ -52,12 +53,29 @@ void main() {
     }
   });
 
-  // The GitHub updater is the only code that may open a
-  // network connection. Every other file must stay offline, and the test
-  // below pins the endpoint list of the one allowed file.
+  // Only the GitHub updater and local sync may open a network connection.
+  // Every other file must stay offline, and the tests below pin where these
+  // two may connect to.
   const networkFiles = <String>{
     'lib/core/services/app_updater.dart',
+    'lib/sync/lan_transport.dart',
   };
+
+  test('local sync accepts addresses of the local network only', () {
+    for (final address in <String>['192.168.1.2', '10.0.0.5', '172.16.9.9']) {
+      expect(LanSync.isLocalAddress(address), isTrue, reason: address);
+    }
+    for (final address in <String>[
+      '8.8.8.8',
+      '172.32.0.1',
+      '192.169.0.1',
+      '11.0.0.1',
+      'example.com',
+      '',
+    ]) {
+      expect(LanSync.isLocalAddress(address), isFalse, reason: address);
+    }
+  });
 
   test('application code contains no network client usage', () {
     const forbidden = <String>[
@@ -70,7 +88,8 @@ void main() {
       'URLSession',
     ];
     for (final file in libFiles) {
-      if (networkFiles.contains(file.path.replaceAll(Platform.pathSeparator, '/'))) {
+      if (networkFiles
+          .contains(file.path.replaceAll(Platform.pathSeparator, '/'))) {
         continue;
       }
       final content = file.readAsStringSync();
@@ -82,8 +101,8 @@ void main() {
   });
 
   test('the release check only talks to GitHub over HTTPS', () {
-    final source = File('lib/core/services/app_updater.dart')
-        .readAsStringSync();
+    final source =
+        File('lib/core/services/app_updater.dart').readAsStringSync();
     expect(source.contains('api.github.com'), isTrue,
         reason: 'the release check must use the GitHub API');
     expect(source.contains("'http://"), isFalse,
