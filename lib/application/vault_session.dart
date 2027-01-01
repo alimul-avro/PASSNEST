@@ -479,7 +479,11 @@ class VaultSession extends ChangeNotifier {
   /// If the stored key no longer opens the vault (changed enrollment, restored
   /// vault, deleted keystore entry), the enrollment is removed and the user is
   /// sent back to the master passphrase. Authentication is never bypassed.
-  Future<void> unlockWithDeviceKey(Uint8List deviceKey) async {
+  ///
+  /// With [fromPhone], the key came from [PhoneUnlock] instead, and the
+  /// enrollment stays as it is.
+  Future<void> unlockWithDeviceKey(Uint8List deviceKey,
+      {bool fromPhone = false}) async {
     _setBusy(true);
     try {
       final candidates = await _storage.loadCandidates();
@@ -518,8 +522,13 @@ class VaultSession extends ChangeNotifier {
           continue;
         }
       }
-      await _secureKeyStore.deleteDeviceKey();
       _state = VaultState.locked;
+      if (fromPhone) {
+        throw const ValidationException(
+          'The passphrase was changed elsewhere. Unlock with the new one once, then the phone works again.',
+        );
+      }
+      await _secureKeyStore.deleteDeviceKey();
       throw const BiometricFailedException(
         'The saved biometric key no longer matches this vault. Unlock with your master passphrase, then enable biometric unlock again.',
       );

@@ -16,6 +16,7 @@ import '../../design/components/pn_qr_code.dart';
 import '../../design/theme/app_colors.dart';
 import '../../sync/lan_transport.dart';
 import '../../sync/local_sync_service.dart';
+import 'phone_unlock_dialog.dart';
 
 /// Connects this vault with the same vault on other devices.
 class LocalSyncPage extends StatefulWidget {
@@ -418,6 +419,7 @@ class _LocalSyncPageState extends State<LocalSyncPage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              const PhoneUnlockCard(),
               PnCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

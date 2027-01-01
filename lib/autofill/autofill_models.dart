@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../domain/models/vault_record.dart';
+import '../domain/otp/otp_setup.dart';
+import '../domain/passkeys/passkey.dart';
 
 /// Platform-neutral description of a credential autofill query.
 @immutable
@@ -125,6 +127,9 @@ class AutofillMatch {
         'matchType': matchType.name,
         'matchLabel': matchType.label,
         'favorite': record.favorite,
+        'hasPassword': password.isNotEmpty,
+        'hasCode': (OtpSetup.of(record)?.type ?? OtpType.hotp) != OtpType.hotp,
+        'hasPasskey': Passkey.of(record) != null,
       };
 }
 
@@ -139,6 +144,7 @@ class AutofillCredential {
     required this.email,
     required this.password,
     required this.matchedTarget,
+    this.otp = '',
   });
 
   final String recordId;
@@ -147,6 +153,9 @@ class AutofillCredential {
   final String email;
   final String password;
   final String matchedTarget;
+
+  /// The one-time code of this moment, or an empty text.
+  final String otp;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': recordId,

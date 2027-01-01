@@ -40,7 +40,14 @@ class PendingAndroidAutofillRequest {
     this.hasEmailField = false,
     this.hasPasswordField = false,
     this.preselectedRecordId,
+    this.saveUsername = '',
+    this.savePassword = '',
   });
+
+  /// The login that the person typed, when Android asks to save it.
+  final String saveUsername;
+  final String savePassword;
+  bool get isSave => savePassword.isNotEmpty;
 
   final String requestId;
   final String packageName;
@@ -234,6 +241,8 @@ class AndroidAutofillBridge {
         hasEmailField: raw['hasEmailField'] == true,
         hasPasswordField: raw['hasPasswordField'] == true,
         preselectedRecordId: raw['preselectedRecordId']?.toString(),
+        saveUsername: raw['saveUsername']?.toString() ?? '',
+        savePassword: raw['savePassword']?.toString() ?? '',
       );
     } catch (_) {
       return null;

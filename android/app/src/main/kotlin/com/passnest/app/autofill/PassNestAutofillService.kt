@@ -9,6 +9,7 @@ import android.service.autofill.FillCallback
 import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
+import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
 import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicInteger
@@ -135,13 +136,52 @@ class PassNestAutofillService : AutofillService() {
             return
         }
 
+        // Android asks the person whether to save what they type here.
+        if (form.passwordIds.isNotEmpty()) {
+            val info = SaveInfo.Builder(
+                SaveInfo.SAVE_DATA_TYPE_USERNAME or SaveInfo.SAVE_DATA_TYPE_PASSWORD,
+                form.passwordIds.toTypedArray(),
+            )
+            val others = (form.usernameIds + form.emailIds).distinct() - form.passwordIds.toSet()
+            if (others.isNotEmpty()) {
+                info.setOptionalIds(others.toTypedArray())
+            }
+            responseBuilder.setSaveInfo(info.build())
+        }
+
         callback.onSuccess(responseBuilder.build())
     }
 
+    /**
+     * Called after the person agreed in the dialog of Android. PASSNEST then
+     * opens, needs to be unlocked, and shows what it would save.
+     */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        // Explicit vault-only saving is enforced by PASSNEST's security design
-        // so credentials are never saved silently without user confirmation.
-        callback.onSuccess()
+        val structures = request.fillContexts.map { it.structure }
+        val form = structures.asReversed()
+            .firstNotNullOfOrNull { AutofillStructureParser.parse(it, packageName) }
+        val typed = AutofillStructureParser.readTyped(structures, packageName)
+        if (form == null || typed == null) {
+            callback.onFailure("PASSNEST found no login here.")
+            return
+        }
+        val sessionId = AutofillBridgeState.registerPendingSession(form = form, typed = typed)
+        val intent = Intent(this, AutofillAuthActivity::class.java).apply {
+            putExtra(AutofillDispatchActivity.EXTRA_SESSION_ID, sessionId)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            callback.onSuccess(
+                PendingIntent.getActivity(
+                    this,
+                    requestCodeSeq.incrementAndGet(),
+                    intent,
+                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ).intentSender,
+            )
+        } else {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            callback.onSuccess()
+        }
     }
 
     private fun createAuthIntentSender(sessionId: String) =

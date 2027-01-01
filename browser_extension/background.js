@@ -1,208 +1,256 @@
 /**
  * PASSNEST Autofill — Background Service Worker / Script.
  *
- * Communicates strictly with the local PASSNEST Native Messaging host
- * (`com.passnest.autofill`). Makes zero network requests, persists zero
- * credentials, and binds every credential query to the browser-verified tab URL.
+ * Talks only to the local PASSNEST host (`com.passnest.autofill`). Makes no
+ * network requests and stores no credentials. Every question to PASSNEST
+ * carries the address that the browser knows for the page, never one that the
+ * page claims.
  */
 
-const api = typeof browser !== 'undefined' ? browser : chrome;
+const api = chrome; // Firefox has it too
 const NATIVE_HOST_NAME = 'com.passnest.autofill';
+const KEEP_MS = 3 * 60 * 1000;
+
+const DEFAULTS = { offerSave: true, passkeys: true, neverSave: [] };
 
 function isSupportedWebUrl(url) {
-  if (!url || typeof url !== 'string') return false;
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    const { protocol } = new URL(url);
+    return protocol === 'http:' || protocol === 'https:';
   } catch (_) {
     return false;
   }
 }
 
-function sendNativeRequest(payload) {
+/** Calls a browser function that may use a callback or a promise. */
+function call(target, name, ...args) {
   return new Promise((resolve) => {
     try {
-      const maybePromise = api.runtime.sendNativeMessage(
-        NATIVE_HOST_NAME,
-        payload,
-        (response) => {
-          const err = api.runtime.lastError;
-          if (err) {
-            resolve({
-              ok: false,
-              status: 'native_host_unavailable',
-              message:
-                err.message ||
-                'Native Messaging host is not registered or PASSNEST is not running.',
-            });
-            return;
-          }
-          resolve(
-            response || {
-              ok: false,
-              status: 'empty_response',
-              message: 'No response from PASSNEST.',
-            }
-          );
-        }
-      );
-      // Firefox returns a Promise from browser.runtime.sendNativeMessage
-      if (maybePromise && typeof maybePromise.then === 'function') {
-        maybePromise
-          .then((res) => resolve(res || { ok: false, status: 'empty_response' }))
-          .catch((err) =>
-            resolve({
-              ok: false,
-              status: 'native_host_unavailable',
-              message:
-                (err && err.message) ||
-                'Native Messaging host is not registered or PASSNEST is not running.',
-            })
-          );
-      }
-    } catch (err) {
-      resolve({
-        ok: false,
-        status: 'native_host_unavailable',
-        message:
-          (err && err.message) ||
-          'Could not connect to PASSNEST Native Messaging host.',
+      target[name](...args, (answer) => {
+        const error = api.runtime.lastError;
+        resolve(error ? { __error: error.message || 'failed' } : answer);
       });
+    } catch (error) {
+      resolve({ __error: (error && error.message) || 'failed' });
     }
   });
 }
 
-async function getActiveTab() {
-  const tabs = await new Promise((resolve) => {
-    try {
-      const p = api.tabs.query({ active: true, currentWindow: true }, (res) =>
-        resolve(res || [])
-      );
-      if (p && typeof p.then === 'function') {
-        p.then(resolve).catch(() => resolve([]));
-      }
-    } catch (_) {
-      resolve([]);
-    }
-  });
-  return tabs && tabs.length > 0 ? tabs[0] : null;
+async function ask(payload) {
+  const answer = await call(api.runtime, 'sendNativeMessage', NATIVE_HOST_NAME, payload);
+  if (answer && !answer.__error) return answer;
+  return {
+    ok: false,
+    status: 'native_host_unavailable',
+    message: (answer && answer.__error) || 'PASSNEST could not be reached.',
+  };
 }
 
-async function handleExtensionMessage(message, sender) {
+async function settings() {
+  const saved = await call(api.storage.local, 'get', DEFAULTS);
+  return saved && !saved.__error ? saved : DEFAULTS;
+}
+
+async function activeTab() {
+  const tabs = await call(api.tabs, 'query', { active: true, currentWindow: true });
+  return Array.isArray(tabs) && tabs.length > 0 ? tabs[0] : null;
+}
+
+/** The address of the page or frame that asks. */
+async function addressOf(sender) {
+  if (sender && sender.tab) {
+    return sender.frameId === 0 ? sender.tab.url || sender.url : sender.url;
+  }
+  const tab = await activeTab(); // the popup of the extension
+  return tab ? tab.url : null;
+}
+
+const UNSUPPORTED = {
+  ok: false,
+  status: 'unsupported_page',
+  message: 'PASSNEST works on http:// and https:// websites.',
+};
+
+// Logins that wait for the answer of the person, by tab. They are only kept
+// in memory, and not for long.
+const waiting = new Map();
+const names = new Map();
+
+function dropOld() {
+  const limit = Date.now() - KEEP_MS;
+  for (const map of [waiting, names]) {
+    for (const [tab, item] of map) if (item.at < limit) map.delete(tab);
+  }
+}
+
+async function noticeLogin(message, url, tabId) {
+  dropOld();
+  const host = new URL(url).hostname;
+  let username = String(message.username || '');
+  const password = String(message.password || '');
+  if (!password) {
+    if (username) names.set(tabId, { at: Date.now(), host, username });
+    return;
+  }
+  // The user name came on an earlier page of the same website.
+  const earlier = names.get(tabId);
+  const site = (h) => h.split('.').slice(-2).join('.');
+  if (!username && earlier && site(earlier.host) === site(host)) username = earlier.username;
+
+  const item = { at: Date.now(), url, host, username, password, isChange: Boolean(message.isChange) };
+  item.ready = (async () => {
+    const chosen = await settings();
+    if (!chosen.offerSave || chosen.neverSave.includes(host)) return false;
+    const answer = await ask({ action: 'check_login', url, username, password });
+    item.status = answer.status;
+    item.recordId = answer.recordId;
+    item.title = answer.title;
+    return answer.status === 'locked' || answer.status === 'new' || answer.status === 'changed';
+  })();
+  waiting.set(tabId, item);
+  if (!(await item.ready) && waiting.get(tabId) === item) waiting.delete(tabId);
+}
+
+async function confirmSave(tabId) {
+  const item = waiting.get(tabId);
+  if (!item) return { ok: false, message: 'This took too long. Please log in again.' };
+  if (item.status === 'locked') {
+    const answer = await ask({
+      action: 'check_login', url: item.url, username: item.username, password: item.password,
+    });
+    if (!answer.ok) return answer;
+    item.status = answer.status;
+    item.recordId = answer.recordId;
+    if (answer.status === 'known') {
+      waiting.delete(tabId);
+      return { ok: true };
+    }
+  }
+  const answer = await ask({
+    action: 'save_login',
+    url: item.url,
+    username: item.username,
+    password: item.password,
+    recordId: item.recordId || '',
+  });
+  if (answer.ok) waiting.delete(tabId);
+  return answer;
+}
+
+/** Sends to the page itself, and not to frames of other websites in it. */
+async function toPage(tab, message) {
+  const answer = await call(api.tabs, 'sendMessage', tab.id, message, { frameId: 0 });
+  return answer && !answer.__error
+    ? answer
+    : { ok: false, status: 'no_content_script', message: 'Reload the page and try again.' };
+}
+
+async function handle(message, sender) {
   if (!message || typeof message.type !== 'string') {
     return { ok: false, status: 'invalid_request' };
   }
+  const tabId = sender && sender.tab ? sender.tab.id : null;
+  const recordId = typeof message.recordId === 'string' ? message.recordId : '';
 
   switch (message.type) {
-    case 'PASSNEST_PING': {
-      return await sendNativeRequest({ action: 'ping' });
+    case 'PASSNEST_PING':
+      return ask({ action: 'ping' });
+    case 'PASSNEST_FOCUS_APP':
+      return ask({ action: 'focus_app' });
+    case 'PASSNEST_LOCK':
+      return tabId === null ? ask({ action: 'lock' }) : { ok: false };
+    case 'PASSNEST_GENERATE':
+      return ask({ action: 'generate_password' });
+    case 'PASSNEST_PASSKEY_RESULT':
+      return ask({ action: 'passkey_result', requestId: String(message.requestId) });
+    case 'PASSNEST_PASSKEY_CANCEL':
+      return ask({ action: 'passkey_cancel', requestId: String(message.requestId) });
+    case 'PASSNEST_SETTINGS':
+      if (tabId !== null) return { ok: false };
+      if (message.change) await call(api.storage.local, 'set', message.change);
+      return settings();
+    case 'PASSNEST_DROP_SAVE': {
+      const item = waiting.get(tabId);
+      waiting.delete(tabId);
+      if (item && message.never) {
+        const { neverSave } = await settings();
+        await call(api.storage.local, 'set', { neverSave: [...new Set([...neverSave, item.host])] });
+      }
+      return { ok: true };
     }
-
-    case 'PASSNEST_FOCUS_APP': {
-      return await sendNativeRequest({ action: 'focus_app' });
+    case 'PASSNEST_CONFIRM_SAVE':
+      return confirmSave(tabId);
+    case 'PASSNEST_PENDING_SAVE': {
+      dropOld();
+      const item = waiting.get(tabId);
+      if (!item || !(await item.ready)) return { ok: false };
+      return {
+        ok: true,
+        status: item.status,
+        title: item.title,
+        host: item.host,
+        username: item.username,
+        isChange: item.isChange,
+      };
     }
+  }
 
-    case 'PASSNEST_LIST_MATCHES': {
-      // Always prefer browser-verified sender.tab.url over content-script strings.
-      let targetUrl = sender && sender.tab && sender.tab.url ? sender.tab.url : null;
-      if (!targetUrl) {
-        const tab = await getActiveTab();
-        targetUrl = tab ? tab.url : null;
-      }
-      if (!isSupportedWebUrl(targetUrl)) {
-        return {
-          ok: false,
-          status: 'unsupported_page',
-          message: 'Autofill is only available on http:// and https:// websites.',
-        };
-      }
-      return await sendNativeRequest({
-        action: 'list_matches',
-        url: targetUrl,
-      });
+  const url = await addressOf(sender);
+  if (!isSupportedWebUrl(url)) return UNSUPPORTED;
+
+  switch (message.type) {
+    case 'PASSNEST_LIST_MATCHES':
+      return ask({ action: 'list_matches', url });
+    case 'PASSNEST_GET_CREDENTIAL':
+      return ask({ action: 'get_credential', url, recordId });
+    case 'PASSNEST_GET_CODE':
+      return ask({ action: 'get_code', url, recordId });
+    case 'PASSNEST_LOGIN_SENT':
+      if (tabId !== null) await noticeLogin(message, url, tabId);
+      return { ok: true };
+    case 'PASSNEST_PASSKEY_START': {
+      if (!(await settings()).passkeys) return { ok: false, status: 'off' };
+      const action = message.kind === 'create' ? 'passkey_create' : 'passkey_get';
+      return ask({ action, url, options: message.options });
     }
-
-    case 'PASSNEST_GET_CREDENTIAL': {
-      const recordId = typeof message.recordId === 'string' ? message.recordId : '';
-      if (!recordId) {
-        return { ok: false, status: 'invalid_request', message: 'Missing record ID.' };
-      }
-      let targetUrl = sender && sender.tab && sender.tab.url ? sender.tab.url : null;
-      if (!targetUrl) {
-        const tab = await getActiveTab();
-        targetUrl = tab ? tab.url : null;
-      }
-      if (!isSupportedWebUrl(targetUrl)) {
-        return { ok: false, status: 'unsupported_page' };
-      }
-      return await sendNativeRequest({
-        action: 'get_credential',
-        url: targetUrl,
-        recordId,
-      });
-    }
-
     case 'PASSNEST_FILL_ACTIVE_TAB': {
-      const recordId = typeof message.recordId === 'string' ? message.recordId : '';
-      const tab = await getActiveTab();
-      if (!tab || !tab.id || !isSupportedWebUrl(tab.url)) {
-        return {
-          ok: false,
-          status: 'unsupported_page',
-          message: 'Open a website login page before autofilling.',
-        };
-      }
-      const credResp = await sendNativeRequest({
-        action: 'get_credential',
-        url: tab.url,
-        recordId,
-      });
-      if (!credResp || !credResp.ok || !credResp.credential) {
-        return credResp || { ok: false, status: 'error' };
-      }
-      return await new Promise((resolve) => {
-        try {
-          const p = api.tabs.sendMessage(
-            tab.id,
-            {
-              type: 'PASSNEST_APPLY_FILL',
-              credential: credResp.credential,
-              manual: Boolean(message.manual),
-            },
-            (res) => {
-              const err = api.runtime.lastError;
-              if (err) {
-                resolve({
-                  ok: false,
-                  status: 'no_content_script',
-                  message: 'Reload the page and try again.',
-                });
-                return;
-              }
-              resolve(res || { ok: false, status: 'no_fields' });
-            }
-          );
-          if (p && typeof p.then === 'function') {
-            p.then((res) => resolve(res || { ok: false, status: 'no_fields' })).catch(() =>
-              resolve({
-                ok: false,
-                status: 'no_content_script',
-                message: 'Reload the page and try again.',
-              })
-            );
-          }
-        } catch (_) {
-          resolve({ ok: false, status: 'no_content_script' });
-        }
+      const tab = await activeTab();
+      if (tabId !== null || !tab) return UNSUPPORTED;
+      const answer = await ask({ action: 'get_credential', url: tab.url, recordId });
+      if (!answer.ok || !answer.credential) return answer;
+      return toPage(tab, {
+        type: 'PASSNEST_APPLY_FILL',
+        credential: answer.credential,
+        manual: Boolean(message.manual),
       });
     }
-
+    case 'PASSNEST_FILL_CODE_ACTIVE_TAB': {
+      const tab = await activeTab();
+      if (tabId !== null || !tab) return UNSUPPORTED;
+      const answer = await ask({ action: 'get_code', url: tab.url, recordId });
+      return answer.ok ? toPage(tab, { type: 'PASSNEST_APPLY_CODE', code: answer.code }) : answer;
+    }
+    case 'PASSNEST_COMMAND_ACTIVE_TAB': {
+      const tab = await activeTab();
+      if (tabId !== null || !tab) return UNSUPPORTED;
+      return toPage(tab, { type: 'PASSNEST_COMMAND', command: message.command });
+    }
     default:
       return { ok: false, status: 'unknown_message' };
   }
 }
 
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  handleExtensionMessage(message, sender).then(sendResponse);
+  handle(message, sender).then(sendResponse, () => sendResponse({ ok: false, status: 'error' }));
   return true;
+});
+
+api.commands.onCommand.addListener(async (command) => {
+  const tab = await activeTab();
+  if (tab && isSupportedWebUrl(tab.url)) toPage(tab, { type: 'PASSNEST_COMMAND', command });
+});
+
+api.tabs.onRemoved.addListener((tabId) => {
+  waiting.delete(tabId);
+  names.delete(tabId);
 });

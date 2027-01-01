@@ -70,7 +70,8 @@ class AboutPage extends StatelessWidget {
                 _Fact(
                   icon: Icons.wifi_off_rounded,
                   text:
-                      'No network access. No analytics, telemetry, ads, crash reporting or remote configuration.',
+                      'Internet access is a switch in the settings. It is only used to look for updates and, when you '
+                      'start it, to check for leaked passwords. No analytics, telemetry, ads or crash reporting.',
                 ),
                 _Fact(
                   icon: Icons.account_circle_outlined,
@@ -80,12 +81,13 @@ class AboutPage extends StatelessWidget {
                 _Fact(
                   icon: Icons.lock_outline_rounded,
                   text:
-                      'Vault data is encrypted with AES-256-GCM under a key wrapped by an Argon2id-derived key.',
+                      'Your database is a KeePass file (.kdbx) that KeePassXC and other apps can open too. It is '
+                      'encrypted with AES-256 or ChaCha20, with a key that Argon2 makes from your passphrase.',
                 ),
                 _Fact(
                   icon: Icons.storage_rounded,
                   text:
-                      'Data lives in a single encrypted file in this user account\'s private application folder.',
+                      'Your data is in one encrypted file, in the private folder of the app or where you put it.',
                 ),
                 _Fact(
                   icon: Icons.key_off_outlined,
@@ -129,7 +131,8 @@ class AboutPage extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Argon2id and AES-256-GCM are provided by the pure-Dart `cryptography` package. '
+                  'The cryptography comes from the `cryptography` and `pointycastle` packages, and from code in '
+                  'PASSNEST for KeePass files that is tested against published results. '
                   'Biometric prompts use `local_auth`; device-bound key storage uses '
                   '`flutter_secure_storage`. Neither package performs network requests in normal '
                   'operation. Frameworks and fonts are bundled with the application.',

@@ -242,7 +242,7 @@ class _AutofillScreenState extends State<AutofillScreen> {
           PnSectionHeader(
             title: 'Autofill status',
             subtitle:
-                'Strictly offline · verified domain matching · never leaks credentials to unrelated sites.',
+                'Logins, one-time codes and passkeys in your browser and apps, only where they belong.',
             trailing: PnBadge(label: statusLabel, color: statusColor),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -398,9 +398,11 @@ class _AutofillScreenState extends State<AutofillScreen> {
           Text(
             '1. Click "Register Native Messaging Host" above (writes per-user HKCU registry keys; no admin rights required).\n'
             '2. Open edge://extensions, chrome://extensions, or brave://extensions and turn on Developer mode.\n'
-            '3. Click "Load unpacked" and choose the browser_extension folder in the PASSNEST repository.\n'
+            '3. Click "Load unpacked" and choose the folder browser_extension next to passnest.exe.\n'
             '4. Pin the PASSNEST extension icon to your toolbar. Keep PASSNEST open and unlocked when autofilling.\n'
-            '5. For Firefox, load browser_extension/manifest.firefox.json via about:debugging or install dist/extension/passnest-extension-firefox.xpi.',
+            '5. Logins, one-time codes, new passwords and passkeys then appear in the fields of websites. '
+            'Shortcuts: Alt+Shift+U fills the login, Alt+Shift+O the code, Alt+Shift+G a new password.\n'
+            '6. For Firefox (128 or newer), use the package passnest-extension-firefox.zip from the release page with about:debugging.',
             style: AppTypography.mono(
               context,
               size: 11.5,
@@ -522,7 +524,7 @@ class _AutofillScreenState extends State<AutofillScreen> {
           PnInfoRow(
             label: 'Custom web login forms',
             value:
-                'Click inside the username or password field, open the PASSNEST extension popup, and use "Manual fill".',
+                'Click inside the username or password field, open the PASSNEST extension popup, and use "Fill this field".',
           ),
           PnInfoRow(
             label: 'Desktop app restarted',

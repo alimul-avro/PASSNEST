@@ -12,10 +12,13 @@
       <img src="icons/icon32.png" alt="PASSNEST" class="logo" />
       <div>
         <div class="brand-name">PASSNEST</div>
-        <div class="brand-sub">Offline Autofill</div>
+        <div class="brand-sub">Talks only to this PC</div>
       </div>
     </div>
-    <span id="statusBadge" class="badge badge-muted">Checking…</span>
+    <div>
+      <button id="lockBtn" class="link-btn" type="button" hidden>Lock</button>
+      <span id="statusBadge" class="badge badge-muted">Checking…</span>
+    </div>
   </header>
 
   <section class="site-bar">
@@ -24,13 +27,19 @@
   </section>
 
   <main id="content" class="content">
-    <div class="empty">Connecting to local PASSNEST desktop app…</div>
+    <div class="empty">Asking PASSNEST…</div>
   </main>
 
   <div id="feedback" class="feedback hidden"></div>
 
+  <section class="options">
+    <label><input id="offerSave" type="checkbox" /> Offer to save logins</label>
+    <label><input id="passkeys" type="checkbox" /> Use passkeys from PASSNEST</label>
+    <div id="neverRow" hidden>Saving is off for this website. <button id="askAgain" class="link-btn" type="button">Turn on</button></div>
+  </section>
+
   <footer class="footer">
-    <span>Local Native Messaging · Zero cloud</span>
+    <button id="newPassword" class="link-btn" type="button">Fill in a new password</button>
     <button id="refreshBtn" class="link-btn" type="button">Refresh</button>
   </footer>
 

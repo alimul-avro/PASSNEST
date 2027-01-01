@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'application/app_services.dart';
 import 'design/theme/app_theme.dart';
 import 'features/autofill/android_autofill_auth_screen.dart';
+import 'features/autofill/passkey_dialog.dart';
 import 'features/autotype/auto_type_dialog.dart';
 import 'features/onboarding/onboarding_flow.dart';
 import 'features/shell/home_shell.dart';
+import 'features/sync/phone_unlock_dialog.dart';
 import 'features/unlock/unlock_screen.dart';
 import 'application/vault_session.dart';
 import 'design/brand/passnest_logo.dart';
@@ -33,6 +35,42 @@ class _PassNestAppState extends State<PassNestApp> {
     super.initState();
     widget.services.session.addListener(_handleSessionState);
     widget.services.autoType.addListener(_showAutoType);
+    widget.services.autofill.windows.passkeys.addListener(_showPasskey);
+    widget.services.sync.phoneUnlock.addListener(_showPhoneAsk);
+  }
+
+  bool _phoneAskOpen = false;
+
+  /// On a phone: asks whether a PC may be unlocked.
+  Future<void> _showPhoneAsk() async {
+    final unlock = widget.services.sync.phoneUnlock;
+    if (_phoneAskOpen || unlock.ask == null) {
+      return;
+    }
+    _phoneAskOpen = true;
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _navigatorKey.currentContext;
+    if (at != null && at.mounted && widget.services.session.isUnlocked) {
+      await showPhoneAskDialog(at);
+    }
+    _phoneAskOpen = false;
+  }
+
+  /// Asks about a website that wants to use a passkey.
+  Future<void> _showPasskey() async {
+    final passkeys = widget.services.autofill.windows.passkeys;
+    final request = passkeys.pending;
+    if (request == null) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _navigatorKey.currentContext;
+    if (at != null &&
+        at.mounted &&
+        passkeys.pending == request &&
+        widget.services.session.isUnlocked) {
+      await showPasskeyDialog(at);
+    }
   }
 
   bool _autoTypeOpen = false;
@@ -58,6 +96,8 @@ class _PassNestAppState extends State<PassNestApp> {
   void dispose() {
     widget.services.session.removeListener(_handleSessionState);
     widget.services.autoType.removeListener(_showAutoType);
+    widget.services.autofill.windows.passkeys.removeListener(_showPasskey);
+    widget.services.sync.phoneUnlock.removeListener(_showPhoneAsk);
     super.dispose();
   }
 

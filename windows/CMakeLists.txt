@@ -111,6 +111,14 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
 
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
+# The browser extension is next to the program, ready for "Load unpacked".
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../browser_extension/"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/browser_extension"
+  COMPONENT Runtime
+  PATTERN "*.ps1" EXCLUDE
+  PATTERN "*.sh" EXCLUDE
+  PATTERN "manifest.firefox.json" EXCLUDE)
+
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")
 install(CODE "
   file(REMOVE_RECURSE \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\")

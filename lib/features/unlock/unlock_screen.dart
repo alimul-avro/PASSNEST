@@ -16,6 +16,7 @@ import '../auth/auth_scaffold.dart';
 import '../backup/restore_flow_page.dart';
 import '../databases/key_file_row.dart';
 import '../databases/open_database.dart';
+import '../sync/phone_unlock_dialog.dart';
 
 /// Vault unlock: master passphrase first, biometrics as an optional shortcut.
 class UnlockScreen extends StatefulWidget {
@@ -330,6 +331,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
               onPressed: _busy ? null : _unlockWithBiometrics,
             ),
           ],
+          PhoneUnlockButton(enabled: !_busy),
           const SizedBox(height: AppSpacing.md),
           Center(
             child: TextButton(

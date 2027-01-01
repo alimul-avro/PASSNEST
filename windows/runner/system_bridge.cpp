@@ -45,7 +45,7 @@ std::string Utf8(const std::wstring& text) {
 int64_t Number(const EncodableMap& map, const char* key) {
   const auto it = map.find(EncodableValue(key));
   if (it == map.end()) return 0;
-  if (const auto* small = std::get_if<int32_t>(&it->second)) return *small;
+  if (const auto* smaller = std::get_if<int32_t>(&it->second)) return *smaller;
   if (const auto* large = std::get_if<int64_t>(&it->second)) return *large;
   return 0;
 }

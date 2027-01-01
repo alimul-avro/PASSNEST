@@ -107,6 +107,7 @@ class AppServices {
       settings: settings,
       preferences: preferences,
       appVersion: appVersion,
+      clipboard: clipboard,
     );
 
     final databases = DatabaseService(

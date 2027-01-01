@@ -8,6 +8,7 @@ import '../../application/vault_session.dart';
 import '../../autofill/android_autofill_bridge.dart';
 import '../../autofill/autofill_matcher.dart';
 import '../../autofill/autofill_models.dart';
+import '../../autofill/login_saver.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
 import '../../design/brand/passnest_logo.dart';
@@ -17,6 +18,7 @@ import '../../design/components/pn_inputs.dart';
 import '../../design/theme/app_colors.dart';
 import '../../domain/models/record_type.dart';
 import '../../domain/models/vault_record.dart';
+import '../databases/key_file_row.dart';
 
 /// Focused Android Autofill authentication and account-picker screen hosted by
 /// `AutofillAuthActivity` (initial route `/autofill`).
@@ -47,6 +49,7 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
   String? _error;
   bool _biometricAvailable = false;
   bool _showManualSearch = false;
+  ChosenKeyFile? _keyFile;
   bool _initialized = false;
 
   @override
@@ -70,10 +73,14 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
     final pending = await services.autofill.android.getPendingRequest();
     final bioStatus = await services.biometrics.status();
     final enrolled = await services.biometrics.hasEnrollment();
+    final keyFilePath = services.databases.current.keyFilePath;
+    final keyFile =
+        keyFilePath == null ? null : await ChosenKeyFile.fromPath(keyFilePath);
     if (!mounted) {
       return;
     }
     setState(() {
+      _keyFile = keyFile;
       _pending = pending;
       _biometricAvailable = enrolled && bioStatus == BiometricStatus.available;
       _loadingRequest = false;
@@ -82,7 +89,7 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
 
   Future<void> _unlockWithPassphrase() async {
     final pass = _passphraseController.text;
-    if (pass.isEmpty || _busy) {
+    if (pass.isEmpty && _keyFile == null || _busy) {
       return;
     }
     final services = AppScope.of(context);
@@ -91,7 +98,7 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
       _error = null;
     });
     try {
-      await services.session.unlock(pass);
+      await services.session.unlock(pass, keyFileKey: _keyFile?.key);
       _passphraseController.clear();
     } catch (error) {
       if (mounted) {
@@ -136,15 +143,19 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
 
   Future<void> _selectMatch(AutofillMatch match) async {
     final services = AppScope.of(context);
-    final cred = AutofillCredential(
-      recordId: match.record.id,
-      title: match.record.title,
-      username: match.username,
-      email: match.email,
-      password: match.password,
-      matchedTarget: match.matchedTarget,
-    );
-    await services.autofill.android.completeAutofill(cred);
+    await _fill(services, match.record, match.matchedTarget);
+  }
+
+  /// Hands the values to Android. The one-time code goes to the clipboard,
+  /// because the next page asks for it.
+  Future<void> _fill(
+      AppServices services, VaultRecord record, String target) async {
+    final credential = AutofillMatcher.credentialOf(
+        record, services.session.requireDocument().records, target);
+    if (credential.otp.isNotEmpty) {
+      await services.clipboard.copy(value: credential.otp, sensitive: true);
+    }
+    await services.autofill.android.completeAutofill(credential);
   }
 
   Future<void> _selectManualRecord(VaultRecord record) async {
@@ -160,18 +171,88 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
     if (!confirmed || !mounted) {
       return;
     }
-    final services = AppScope.of(context);
-    final username = record.valueOf('username').trim();
-    final email = record.field('email')?.value.trim() ??
-        (username.contains('@') ? username : '');
-    await services.autofill.android.completeAutofill(AutofillCredential(
-      recordId: record.id,
-      title: record.title,
-      username: username,
-      email: email,
-      password: record.valueOf('password'),
-      matchedTarget: target,
-    ));
+    await _fill(AppScope.of(context), record, target);
+  }
+
+  Future<void> _save(VaultRecord? changed) async {
+    final pending = _pending!;
+    final vault = AppScope.of(context).vault;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (changed != null) {
+        await LoginSaver.update(vault, changed, pending.savePassword);
+      } else {
+        await LoginSaver.add(
+          vault,
+          title: pending.displayTarget.replaceFirst('www.', ''),
+          website:
+              pending.effectiveUrl ?? 'androidapp://${pending.packageName}',
+          username: pending.saveUsername,
+          password: pending.savePassword,
+        );
+      }
+      await _cancel();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = safeErrorMessage(error);
+        });
+      }
+    }
+  }
+
+  Widget _buildSaveView(
+      BuildContext context, PendingAndroidAutofillRequest pending) {
+    final check = LoginSaver.check(
+      query: pending.toQuery(),
+      records: AppScope.of(context).vault.records,
+      username: pending.saveUsername,
+      password: pending.savePassword,
+    );
+    final changed = check.record;
+    final known = check.state == LoginState.known;
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      children: <Widget>[
+        PnEmptyState(
+          icon: known ? Icons.check_rounded : Icons.save_outlined,
+          title: known
+              ? 'PASSNEST has this login already'
+              : changed != null
+                  ? 'Update the password of "${changed.title}"?'
+                  : 'Save this login?',
+          message: <String>[
+            pending.displayTarget,
+            if (pending.saveUsername.isNotEmpty) pending.saveUsername,
+            if (changed != null && !known)
+              'The old password stays in the history.',
+          ].join('\n'),
+          action: PnButton(
+            label: known
+                ? 'Close'
+                : changed != null
+                    ? 'Update'
+                    : 'Save',
+            loading: _busy,
+            onPressed: _busy
+                ? null
+                : known
+                    ? _cancel
+                    : () => _save(changed),
+          ),
+        ),
+        if (_error != null)
+          PnNotice(
+            message: _error!,
+            tone: PnToastKind.error,
+            icon: Icons.error_outline_rounded,
+          ),
+      ],
+    );
   }
 
   Future<void> _cancel() async {
@@ -233,6 +314,10 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
                     if (!services.session.isUnlocked) {
                       return _buildUnlockView(context);
                     }
+                    final pending = _pending;
+                    if (pending != null && pending.isSave) {
+                      return _buildSaveView(context, pending);
+                    }
                     return _buildPickerView(context);
                   },
                 ),
@@ -254,18 +339,21 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               PnBadge(
-                label: 'Autofill request · $target',
+                label:
+                    '${_pending?.isSave ?? false ? 'Save login' : 'Autofill request'} · $target',
                 icon: Icons.phonelink_lock_rounded,
                 color: colors.accent,
               ),
               const SizedBox(height: AppSpacing.lg),
               Text(
-                'Unlock PASSNEST to autofill',
+                _pending?.isSave ?? false
+                    ? 'Unlock PASSNEST to save'
+                    : 'Unlock PASSNEST to autofill',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Authenticate to decrypt your local vault and choose an account for $target.',
+                'For $target.',
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium
@@ -287,6 +375,11 @@ class _AndroidAutofillAuthScreenState extends State<AndroidAutofillAuthScreen> {
                   tooltip: _revealed ? 'Hide' : 'Show',
                   onPressed: () => setState(() => _revealed = !_revealed),
                 ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              KeyFileRow(
+                value: _keyFile,
+                onChanged: (file) => setState(() => _keyFile = file),
               ),
               if (_error != null) ...<Widget>[
                 const SizedBox(height: AppSpacing.md),

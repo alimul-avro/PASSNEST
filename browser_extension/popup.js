@@ -1,31 +1,29 @@
-const api = typeof browser !== 'undefined' ? browser : chrome;
+const api = chrome;
 
-const statusBadge = document.getElementById('statusBadge');
-const siteHost = document.getElementById('siteHost');
-const content = document.getElementById('content');
-const feedback = document.getElementById('feedback');
-const refreshBtn = document.getElementById('refreshBtn');
+const $ = (id) => document.getElementById(id);
+const statusBadge = $('statusBadge');
+const siteHost = $('siteHost');
+const content = $('content');
+const feedback = $('feedback');
 
-function sendMessage(payload) {
+function send(payload) {
   return new Promise((resolve) => {
-    try {
-      const p = api.runtime.sendMessage(payload, (res) => resolve(res));
-      if (p && typeof p.then === 'function') {
-        p.then(resolve).catch(() => resolve(null));
-      }
-    } catch (_) {
-      resolve(null);
-    }
+    api.runtime.sendMessage(payload, (answer) => {
+      void api.runtime.lastError;
+      resolve(answer || null);
+    });
   });
 }
 
 function setBadge(label, kind) {
   statusBadge.textContent = label;
   statusBadge.className = `badge badge-${kind}`;
+  $('lockBtn').hidden = kind !== 'ok';
 }
 
-function showFeedback(text, ok) {
-  feedback.textContent = text;
+function showAnswer(answer, good) {
+  const ok = Boolean(answer && answer.ok);
+  feedback.textContent = (answer && answer.message) || (ok ? good : 'That did not work.');
   feedback.className = `feedback ${ok ? 'ok' : 'err'}`;
 }
 
@@ -34,179 +32,145 @@ function clearFeedback() {
   feedback.textContent = '';
 }
 
-function renderMessageBox(title, body, buttonText, onClick) {
-  content.innerHTML = '';
-  const box = document.createElement('div');
-  box.className = 'empty';
-  const strong = document.createElement('strong');
-  strong.textContent = title;
-  const p = document.createElement('p');
-  p.textContent = body;
-  box.appendChild(strong);
-  box.appendChild(p);
-  if (buttonText && onClick) {
-    const actions = document.createElement('div');
-    actions.className = 'actions';
-    const btn = document.createElement('button');
-    btn.className = 'btn btn-primary';
-    btn.type = 'button';
-    btn.textContent = buttonText;
-    btn.addEventListener('click', onClick);
-    actions.appendChild(btn);
-    box.appendChild(actions);
-  }
-  content.appendChild(box);
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
 }
 
-function renderMatches(matches) {
-  content.innerHTML = '';
-  matches.forEach((item) => {
-    const card = document.createElement('div');
-    card.className = 'card';
-
-    const title = document.createElement('div');
-    title.className = 'card-title';
-    title.textContent = item.title || 'Saved login';
-
-    const sub = document.createElement('div');
-    sub.className = 'card-sub';
-    sub.textContent = item.username || item.email || 'No username';
-
-    const pill = document.createElement('span');
-    pill.className = 'match-pill';
-    pill.textContent = item.matchLabel || 'Verified match';
-
-    const actions = document.createElement('div');
-    actions.className = 'actions';
-
-    const fillBtn = document.createElement('button');
-    fillBtn.className = 'btn btn-primary';
-    fillBtn.type = 'button';
-    fillBtn.textContent = 'Fill login';
-    fillBtn.addEventListener('click', async () => {
-      clearFeedback();
-      const res = await sendMessage({
-        type: 'PASSNEST_FILL_ACTIVE_TAB',
-        recordId: item.id,
-        manual: false,
-      });
-      if (res && res.ok) {
-        showFeedback(res.message || 'Credentials filled.', true);
-      } else {
-        showFeedback(
-          (res && res.message) || 'Could not detect a login form. Try Manual Fill.',
-          false
-        );
-      }
-    });
-
-    const manualBtn = document.createElement('button');
-    manualBtn.className = 'btn btn-secondary';
-    manualBtn.type = 'button';
-    manualBtn.textContent = 'Manual fill';
-    manualBtn.addEventListener('click', async () => {
-      clearFeedback();
-      const res = await sendMessage({
-        type: 'PASSNEST_FILL_ACTIVE_TAB',
-        recordId: item.id,
-        manual: true,
-      });
-      if (res && res.ok) {
-        showFeedback(res.message || 'Filled focused field.', true);
-      } else {
-        showFeedback(
-          (res && res.message) || 'Focus a username or password field first.',
-          false
-        );
-      }
-    });
-
-    actions.appendChild(fillBtn);
-    actions.appendChild(manualBtn);
-
-    card.appendChild(title);
-    card.appendChild(sub);
-    card.appendChild(pill);
-    card.appendChild(actions);
-    content.appendChild(card);
+function button(label, kind, action) {
+  const node = el('button', `btn btn-${kind}`, label);
+  node.type = 'button';
+  node.addEventListener('click', async () => {
+    clearFeedback();
+    showAnswer(await action(), 'Done.');
   });
+  return node;
+}
+
+function showMessage(title, body, label, action) {
+  const box = el('div', 'empty');
+  box.append(el('strong', '', title), el('p', '', body));
+  if (label) {
+    const actions = el('div', 'actions');
+    actions.append(button(label, 'primary', action));
+    box.append(actions);
+  }
+  content.replaceChildren(box);
+}
+
+function showMatches(matches) {
+  content.replaceChildren(
+    ...matches.map((item) => {
+      const card = el('div', 'card');
+      const fill = (manual) => () =>
+        send({ type: 'PASSNEST_FILL_ACTIVE_TAB', recordId: item.id, manual });
+      const actions = el('div', 'actions');
+      if (item.hasPassword || item.username || item.email) {
+        actions.append(button('Fill in', 'primary', fill(false)));
+      }
+      if (item.hasCode) {
+        actions.append(
+          button('Fill code', 'secondary', () =>
+            send({ type: 'PASSNEST_FILL_CODE_ACTIVE_TAB', recordId: item.id })
+          )
+        );
+      }
+      actions.append(button('Fill this field', 'secondary', fill(true)));
+      const pills = el('div');
+      pills.append(el('span', 'match-pill', item.matchLabel || 'Match'));
+      if (item.hasPasskey) pills.append(el('span', 'match-pill', 'Passkey'));
+      card.append(
+        el('div', 'card-title', item.title || 'Saved login'),
+        el('div', 'card-sub', item.username || item.email || 'No user name'),
+        pills,
+        actions
+      );
+      return card;
+    })
+  );
 }
 
 async function loadState() {
   clearFeedback();
   setBadge('Checking…', 'muted');
+  const answer = await send({ type: 'PASSNEST_LIST_MATCHES' });
+  siteHost.textContent = (answer && answer.normalizedHost) || '—';
+  await showSettings(answer && answer.normalizedHost);
 
-  const res = await sendMessage({ type: 'PASSNEST_LIST_MATCHES' });
-  if (!res) {
-    setBadge('Error', 'danger');
-    renderMessageBox(
-      'Extension communication failed',
-      'Reload the PASSNEST extension and ensure PASSNEST desktop is open.'
-    );
-    return;
-  }
-
-  if (res.normalizedHost) {
-    siteHost.textContent = res.normalizedHost;
-  } else {
-    siteHost.textContent = '—';
-  }
-
-  if (res.ok) {
+  if (answer && answer.ok) {
     setBadge('Unlocked', 'ok');
-    const matches = Array.isArray(res.matches) ? res.matches : [];
-    if (matches.length === 0) {
-      renderMessageBox(
-        'No matching credentials',
-        `No saved login in PASSNEST matches ${res.normalizedHost || 'this site'}. PASSNEST never autofills across unrelated domains.`
-      );
+    const matches = Array.isArray(answer.matches) ? answer.matches : [];
+    if (matches.length > 0) {
+      showMatches(matches);
     } else {
-      renderMatches(matches);
+      showMessage(
+        'No login for this website',
+        'Log in as usual, and PASSNEST offers to save it. Logins of other websites are never filled in here.'
+      );
     }
     return;
   }
 
-  switch (res.status) {
+  const focus = () => send({ type: 'PASSNEST_FOCUS_APP' });
+  switch (answer && answer.status) {
     case 'locked':
-      setBadge('Vault locked', 'warn');
-      renderMessageBox(
-        'PASSNEST vault is locked',
-        'Unlock your PASSNEST desktop vault with your master passphrase or Windows Hello, then click Refresh.',
-        'Open PASSNEST',
-        () => sendMessage({ type: 'PASSNEST_FOCUS_APP' })
-      );
+      setBadge('Locked', 'warn');
+      showMessage('Your vault is locked', 'Unlock it in PASSNEST, then press Refresh.', 'Open PASSNEST', focus);
       break;
     case 'app_not_running':
-      setBadge('App closed', 'warn');
-      renderMessageBox(
-        'PASSNEST is not running',
-        'Launch the PASSNEST Windows application and unlock your vault to use autofill.'
-      );
+      setBadge('Closed', 'warn');
+      showMessage('PASSNEST is not running', 'Start PASSNEST on this PC and unlock your vault.');
       break;
     case 'unsupported_page':
-      setBadge('Not a website', 'muted');
-      renderMessageBox(
-        'Unsupported page',
-        'Navigate to an http:// or https:// login page to view matching PASSNEST credentials.'
-      );
+      setBadge('No website', 'muted');
+      showMessage('Nothing to fill in here', 'Open the login page of a website.');
       break;
     case 'unauthorized_origin':
-      setBadge('Not authorized', 'danger');
-      renderMessageBox(
-        'Extension ID not authorized',
-        'Open PASSNEST → Autofill → Windows Browser Extension Setup and register this browser extension.'
+      setBadge('Not allowed', 'danger');
+      showMessage(
+        'PASSNEST doesn\'t know this extension',
+        'Open PASSNEST → Autofill and register the ID of this extension.'
       );
       break;
     default:
-      setBadge('Disconnected', 'danger');
-      renderMessageBox(
-        'Native Messaging host unavailable',
-        res.message ||
-          'Open PASSNEST → Autofill and click "Register Native Messaging Host" for your browser.'
+      setBadge('Not connected', 'danger');
+      showMessage(
+        'PASSNEST can\'t be reached',
+        'Open PASSNEST → Autofill and press "Register Native Messaging Host" once. Then restart the browser.'
       );
-      break;
   }
 }
 
-refreshBtn.addEventListener('click', loadState);
+async function showSettings(host) {
+  const settings = await send({ type: 'PASSNEST_SETTINGS' });
+  if (!settings) return;
+  $('offerSave').checked = settings.offerSave;
+  $('passkeys').checked = settings.passkeys;
+  const row = $('neverRow');
+  row.hidden = !host || !settings.neverSave.includes(host);
+  $('askAgain').onclick = async () => {
+    await send({
+      type: 'PASSNEST_SETTINGS',
+      change: { neverSave: settings.neverSave.filter((item) => item !== host) },
+    });
+    row.hidden = true;
+  };
+}
+
+for (const name of ['offerSave', 'passkeys']) {
+  $(name).addEventListener('change', (e) =>
+    send({ type: 'PASSNEST_SETTINGS', change: { [name]: e.target.checked } })
+  );
+}
+$('newPassword').addEventListener('click', async () => {
+  clearFeedback();
+  showAnswer(await send({ type: 'PASSNEST_COMMAND_ACTIVE_TAB', command: 'generate-password' }), 'Done.');
+});
+$('lockBtn').addEventListener('click', async () => {
+  await send({ type: 'PASSNEST_LOCK' });
+  loadState();
+});
+$('refreshBtn').addEventListener('click', loadState);
 loadState();

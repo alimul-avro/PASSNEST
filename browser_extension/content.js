@@ -1,36 +1,42 @@
 /**
  * PASSNEST Autofill — Content Script.
  *
- * Detects login forms, username/email inputs, password inputs, and multi-step
- * login flows. Shows a lightweight shadow-DOM suggestion popover when the user
- * focuses a login field, displays the verified domain and account being filled,
- * and fills inputs safely without logging any credentials.
+ * Finds the fields for logins, new passwords and one-time codes, offers what
+ * fits, and fills it in after a click. Notices logins that PASSNEST doesn't
+ * know yet and offers to save them. Never logs what is in the fields.
  */
 
 (function () {
   if (window.__passnestAutofillLoaded) return;
   window.__passnestAutofillLoaded = true;
 
-  const api = typeof browser !== 'undefined' ? browser : chrome;
+  const api = chrome; // Firefox has it too
+  const ui = globalThis.PassnestUi;
 
-  const IGNORED_RE = /\b(search|query|find|filter|otp|totp|captcha|promo|coupon|card|cvv|cvc|zip|postal)\b/i;
-  const USER_RE = /\b(user|username|login|account|identifier|signin|sign[_-]?in|handle|member)\b/i;
-  const EMAIL_RE = /\b(email|e-mail|mail)\b/i;
+  const IGNORED_RE = /(^|[^a-z])(search|query|find|filter|captcha|promo|coupon|card|cvv|cvc|zip|postal)([^a-z]|$)/i;
+  const USER_RE = /(user|login|account|identifier|signin|sign[_-]?in|handle|member)/i;
+  const EMAIL_RE = /(e-?mail)/i;
+  const CODE_RE = /(one[-_ ]?time|otp|totp|2fa|mfa|two[-_ ]?factor|auth(entication|enticator)?[-_ ]?code|verification[-_ ]?code|security[-_ ]?code)/i;
 
   let activeInput = null;
-  let popoverHost = null;
-  let lastFocusedLoginField = null;
+  let popover = null;
+  let lastFocusedField = null;
+  // Fields stay password fields while the page shows their text.
+  const passwordInputs = new WeakSet();
+
+  // ---------------------------------------------------------------- fields
 
   function isVisible(el) {
-    if (!el || !el.isConnected) return false;
-    if (el.disabled || el.readOnly) return false;
+    if (!el || !el.isConnected || el.disabled || el.readOnly) return false;
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
       return false;
     }
     const rect = el.getBoundingClientRect();
-    return rect.width >= 20 && rect.height >= 12;
+    return rect.width >= 16 && rect.height >= 12;
   }
+
+  const autocompleteOf = (input) => (input.getAttribute('autocomplete') || '').toLowerCase();
 
   function fieldSignals(input) {
     return [
@@ -38,35 +44,42 @@
       input.id || '',
       input.placeholder || '',
       input.getAttribute('aria-label') || '',
-      input.getAttribute('autocomplete') || '',
+      autocompleteOf(input),
     ].join(' ');
   }
 
-  function isPasswordInput(input) {
+  function isTextual(input) {
+    return ['text', 'email', 'tel', 'number', ''].includes((input.type || 'text').toLowerCase());
+  }
+
+  function isCodeInput(input) {
     if (!input || input.tagName !== 'INPUT') return false;
-    const type = (input.type || '').toLowerCase();
-    const ac = (input.getAttribute('autocomplete') || '').toLowerCase();
-    return type === 'password' || ac === 'current-password' || ac === 'new-password';
+    if (autocompleteOf(input) === 'one-time-code') return true;
+    return (isTextual(input) || input.type === 'password') && CODE_RE.test(fieldSignals(input));
+  }
+
+  function isPasswordInput(input) {
+    if (!input || input.tagName !== 'INPUT' || isCodeInput(input)) return false;
+    const ac = autocompleteOf(input);
+    if (input.type === 'password' || ac === 'current-password' || ac === 'new-password') {
+      passwordInputs.add(input);
+      return true;
+    }
+    return passwordInputs.has(input);
   }
 
   function isEmailInput(input) {
-    if (!input || input.tagName !== 'INPUT') return false;
-    const type = (input.type || '').toLowerCase();
-    const ac = (input.getAttribute('autocomplete') || '').toLowerCase();
+    if (!input || input.tagName !== 'INPUT' || isPasswordInput(input) || !isTextual(input)) return false;
     const sig = fieldSignals(input);
-    if (IGNORED_RE.test(sig)) return false;
-    return type === 'email' || ac === 'email' || EMAIL_RE.test(sig);
+    if (IGNORED_RE.test(sig) || isCodeInput(input)) return false;
+    return input.type === 'email' || autocompleteOf(input) === 'email' || EMAIL_RE.test(sig);
   }
 
   function isUsernameInput(input) {
-    if (!input || input.tagName !== 'INPUT') return false;
-    const type = (input.type || 'text').toLowerCase();
-    if (!['text', 'email', 'tel', ''].includes(type)) return false;
-    const ac = (input.getAttribute('autocomplete') || '').toLowerCase();
+    if (!input || input.tagName !== 'INPUT' || isPasswordInput(input) || !isTextual(input)) return false;
     const sig = fieldSignals(input);
-    if (IGNORED_RE.test(sig)) return false;
-    if (ac === 'username' || ac === 'email' || type === 'email') return true;
-    return USER_RE.test(sig) || EMAIL_RE.test(sig);
+    if (IGNORED_RE.test(sig) || isCodeInput(input)) return false;
+    return autocompleteOf(input).includes('username') || isEmailInput(input) || USER_RE.test(sig);
   }
 
   function findLoginFields(contextInput) {
@@ -74,104 +87,88 @@
     const allInputs = Array.from(scope.querySelectorAll('input')).filter(isVisible);
 
     const passwordFields = allInputs.filter(isPasswordInput);
-    const emailFields = allInputs.filter((i) => !isPasswordInput(i) && isEmailInput(i));
-    const usernameFields = allInputs.filter(
-      (i) => !isPasswordInput(i) && !isEmailInput(i) && isUsernameInput(i)
-    );
+    const emailFields = allInputs.filter(isEmailInput);
+    const usernameFields = allInputs.filter((i) => !isEmailInput(i) && isUsernameInput(i));
 
-    // If a password field exists and no explicitly named username field was found,
-    // pick the closest preceding visible text input in the same form/document.
+    // Without a named user name field, take the closest text field above the
+    // password.
     if (passwordFields.length > 0 && usernameFields.length === 0 && emailFields.length === 0) {
-      const pw = passwordFields[0];
-      const idx = allInputs.indexOf(pw);
-      for (let i = idx - 1; i >= 0; i--) {
+      for (let i = allInputs.indexOf(passwordFields[0]) - 1; i >= 0; i--) {
         const candidate = allInputs[i];
-        const t = (candidate.type || 'text').toLowerCase();
-        if (['text', 'email', 'tel', ''].includes(t) && !IGNORED_RE.test(fieldSignals(candidate))) {
+        if (isTextual(candidate) && !IGNORED_RE.test(fieldSignals(candidate)) && !isCodeInput(candidate)) {
           usernameFields.push(candidate);
           break;
         }
       }
     }
-
-    return {
-      usernameFields,
-      emailFields,
-      passwordFields,
-    };
+    return { usernameFields, emailFields, passwordFields };
   }
 
-  function isCandidateLoginInput(el) {
-    if (!el || el.tagName !== 'INPUT' || !isVisible(el)) return false;
-    if (isPasswordInput(el)) return true;
-    if (isUsernameInput(el) || isEmailInput(el)) return true;
-    // If inside a form that contains a password input, treat text inputs above it as username.
-    if (el.form && el.form.querySelector('input[type="password"]')) {
-      const t = (el.type || 'text').toLowerCase();
-      return ['text', 'email', 'tel', ''].includes(t) && !IGNORED_RE.test(fieldSignals(el));
+  /** The password fields that take a new password. */
+  function newPasswordFields(input) {
+    const fields = findLoginFields(input).passwordFields;
+    const marked = fields.filter((f) => autocompleteOf(f) === 'new-password');
+    if (marked.length > 0) return marked;
+    if (fields.length === 2) return fields;
+    if (fields.length === 3) return fields.slice(1); // old, new, repeat
+    return [];
+  }
+
+  function kindOf(el) {
+    if (!el || el.tagName !== 'INPUT' || !isVisible(el)) return null;
+    if (isCodeInput(el)) return 'code';
+    if (isPasswordInput(el) || isUsernameInput(el)) return 'login';
+    if (el.form && el.form.querySelector('input[type="password"]') &&
+        isTextual(el) && !IGNORED_RE.test(fieldSignals(el))) {
+      return 'login';
     }
-    return false;
+    return null;
   }
 
-  /**
-   * Framework-safe value assignment (works with React, Vue, Angular, and plain HTML).
-   */
+  /** Sets a value so that React, Vue, Angular and plain pages notice it. */
   function setNativeInputValue(input, value) {
-    const proto = Object.getPrototypeOf(input);
-    const descriptor =
-      Object.getOwnPropertyDescriptor(proto, 'value') ||
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-    if (descriptor && typeof descriptor.set === 'function') {
-      descriptor.set.call(input, value);
-    } else {
-      input.value = value;
-    }
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    descriptor.set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
   }
 
+  function targetField() {
+    const active = document.activeElement;
+    return (active && active.tagName === 'INPUT' ? active : null) || lastFocusedField;
+  }
+
+  // --------------------------------------------------------------- filling
+
   function applyCredentialFill(credential, manual) {
-    const targetInput =
-      (document.activeElement && document.activeElement.tagName === 'INPUT'
-        ? document.activeElement
-        : null) || lastFocusedLoginField;
+    const targetInput = targetField();
     const fields = findLoginFields(targetInput);
     const accountValue = credential.username || credential.email || '';
     const emailValue = credential.email || credential.username || '';
     const passwordValue = credential.password || '';
-
     let filled = 0;
 
-    if (accountValue && fields.usernameFields.length > 0) {
-      setNativeInputValue(fields.usernameFields[0], accountValue);
-      filled++;
-    }
-    if (emailValue && fields.emailFields.length > 0) {
-      setNativeInputValue(fields.emailFields[0], emailValue);
-      filled++;
-    }
-    if (passwordValue && fields.passwordFields.length > 0) {
-      setNativeInputValue(fields.passwordFields[0], passwordValue);
+    function fill(input, value) {
+      setNativeInputValue(input, value);
       filled++;
     }
 
-    // Manual autofill fallback when automatic field classification missed a custom input.
+    if (accountValue && fields.usernameFields.length > 0) fill(fields.usernameFields[0], accountValue);
+    if (emailValue && fields.emailFields.length > 0) fill(fields.emailFields[0], emailValue);
+    if (passwordValue && fields.passwordFields.length > 0) {
+      const current = fields.passwordFields.find((f) => autocompleteOf(f) === 'current-password');
+      fill(current || fields.passwordFields[0], passwordValue);
+    }
+
+    // The person points at a field that wasn't recognized.
     if (filled === 0 && manual && targetInput && isVisible(targetInput)) {
-      if (isPasswordInput(targetInput) && passwordValue) {
-        setNativeInputValue(targetInput, passwordValue);
-        filled++;
-      } else if (accountValue) {
-        setNativeInputValue(targetInput, accountValue);
-        filled++;
-      }
+      if (isPasswordInput(targetInput) && passwordValue) fill(targetInput, passwordValue);
+      else if (accountValue) fill(targetInput, accountValue);
     }
 
     if (filled > 0) {
-      showFillBanner(
-        `Filled "${credential.title || 'Login'}" (${accountValue || credential.matchedTarget}) via PASSNEST`
-      );
+      ui.notice(`Filled in "${credential.title || 'Login'}" (${accountValue || credential.matchedTarget}).`);
     }
-
     return {
       ok: filled > 0,
       filledCount: filled,
@@ -179,266 +176,276 @@
       message:
         filled > 0
           ? `Filled ${filled} field(s) for ${credential.matchedTarget}.`
-          : 'No visible username or password field was found on this page. Click inside a field and try Manual Fill.',
+          : 'No user name or password field was found on this page. Click into a field and try "Fill this field".',
     };
   }
 
-  function removePopover() {
-    if (popoverHost && popoverHost.parentNode) {
-      popoverHost.parentNode.removeChild(popoverHost);
-    }
-    popoverHost = null;
-  }
+  function applyCode(code) {
+    const focused = targetField();
+    const inputs = Array.from(document.querySelectorAll('input')).filter(isVisible);
+    const start = focused && isCodeInput(focused) ? focused : inputs.find(isCodeInput) || focused;
+    if (!start) return { ok: false, message: 'No field for the code was found.' };
 
-  function showFillBanner(text) {
-    const host = document.createElement('div');
-    host.style.position = 'fixed';
-    host.style.bottom = '16px';
-    host.style.right = '16px';
-    host.style.zIndex = '2147483647';
-    const shadow = host.attachShadow({ mode: 'closed' });
-    const box = document.createElement('div');
-    box.textContent = text;
-    box.style.cssText = [
-      'background:#0F1E2E',
-      'color:#F1F5F9',
-      'border:1px solid #26A69A',
-      'border-radius:8px',
-      'padding:10px 14px',
-      'font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif',
-      'box-shadow:0 6px 24px rgba(0,0,0,0.35)',
-    ].join(';');
-    shadow.appendChild(box);
-    document.documentElement.appendChild(host);
-    setTimeout(() => {
-      if (host.parentNode) host.parentNode.removeChild(host);
-    }, 3200);
-  }
-
-  function renderPopover(anchorInput, response) {
-    removePopover();
-    if (!anchorInput || !isVisible(anchorInput)) return;
-
-    const rect = anchorInput.getBoundingClientRect();
-    const host = document.createElement('div');
-    host.style.position = 'fixed';
-    host.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 300))}px`;
-    host.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 220)}px`;
-    host.style.zIndex = '2147483647';
-    popoverHost = host;
-
-    const shadow = host.attachShadow({ mode: 'closed' });
-    const style = document.createElement('style');
-    style.textContent = `
-      .pn-box {
-        width: 286px;
-        background: #131C26;
-        color: #F1F5F9;
-        border: 1px solid #263445;
-        border-radius: 10px;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-        overflow: hidden;
-      }
-      .pn-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 8px 10px;
-        background: #0F1E2E;
-        border-bottom: 1px solid #263445;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.4px;
-        color: #5EEAD4;
-      }
-      .pn-close {
-        background: transparent;
-        border: none;
-        color: #94A3B8;
-        cursor: pointer;
-        font-size: 14px;
-        padding: 0 4px;
-      }
-      .pn-item {
-        width: 100%;
-        text-align: left;
-        background: transparent;
-        border: none;
-        border-bottom: 1px solid #1B2735;
-        color: #F1F5F9;
-        padding: 9px 10px;
-        cursor: pointer;
-        display: block;
-      }
-      .pn-item:hover {
-        background: #1B2735;
-      }
-      .pn-title {
-        font-size: 12.5px;
-        font-weight: 600;
-        margin-bottom: 2px;
-      }
-      .pn-sub {
-        font-size: 11px;
-        color: #94A3B8;
-        word-break: break-all;
-      }
-      .pn-msg {
-        padding: 10px;
-        font-size: 12px;
-        color: #CBD5E1;
-        line-height: 1.4;
-      }
-      .pn-btn {
-        margin-top: 8px;
-        background: #26A69A;
-        color: #06231F;
-        border: none;
-        border-radius: 6px;
-        padding: 6px 10px;
-        font-weight: 700;
-        font-size: 11.5px;
-        cursor: pointer;
-      }
-    `;
-    shadow.appendChild(style);
-
-    const box = document.createElement('div');
-    box.className = 'pn-box';
-
-    const head = document.createElement('div');
-    head.className = 'pn-head';
-    const headTitle = document.createElement('span');
-    headTitle.textContent = `PASSNEST · ${window.location.hostname}`;
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'pn-close';
-    closeBtn.textContent = '×';
-    closeBtn.type = 'button';
-    closeBtn.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      removePopover();
-    });
-    head.appendChild(headTitle);
-    head.appendChild(closeBtn);
-    box.appendChild(head);
-
-    if (response && response.ok && Array.isArray(response.matches) && response.matches.length > 0) {
-      response.matches.slice(0, 6).forEach((m) => {
-        const btn = document.createElement('button');
-        btn.className = 'pn-item';
-        btn.type = 'button';
-        const titleEl = document.createElement('div');
-        titleEl.className = 'pn-title';
-        titleEl.textContent = m.title || 'Saved login';
-        const subEl = document.createElement('div');
-        subEl.className = 'pn-sub';
-        subEl.textContent = `${m.username || m.email || 'Account'} · ${m.matchLabel || ''}`;
-        btn.appendChild(titleEl);
-        btn.appendChild(subEl);
-        btn.addEventListener('mousedown', (e) => {
-          e.preventDefault();
-          sendBgMessage({ type: 'PASSNEST_GET_CREDENTIAL', recordId: m.id }).then((credRes) => {
-            if (credRes && credRes.ok && credRes.credential) {
-              applyCredentialFill(credRes.credential, false);
-            }
-            removePopover();
-          });
-        });
-        box.appendChild(btn);
-      });
-    } else if (response && response.status === 'locked') {
-      const msg = document.createElement('div');
-      msg.className = 'pn-msg';
-      msg.textContent = 'Your PASSNEST vault is locked. Unlock it to autofill.';
-      const unlockBtn = document.createElement('button');
-      unlockBtn.className = 'pn-btn';
-      unlockBtn.type = 'button';
-      unlockBtn.textContent = 'Open PASSNEST';
-      unlockBtn.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        sendBgMessage({ type: 'PASSNEST_FOCUS_APP' });
-        removePopover();
-      });
-      msg.appendChild(document.createElement('br'));
-      msg.appendChild(unlockBtn);
-      box.appendChild(msg);
+    // Some pages have one field for each digit.
+    const singles = inputs.filter((i) => i.maxLength === 1 && (isTextual(i) || i.type === 'password'));
+    if (singles.length === code.length && (start.maxLength === 1 || singles.includes(start))) {
+      singles.forEach((input, index) => setNativeInputValue(input, code[index]));
     } else {
-      // Do not clutter pages when app is closed or no match exists — only show in popup.
-      return;
+      setNativeInputValue(start, code);
     }
-
-    shadow.appendChild(box);
-    document.documentElement.appendChild(host);
+    return { ok: true, message: 'Filled in the code.' };
   }
 
-  function sendBgMessage(payload) {
+  async function fillCode(recordId) {
+    const answer = await send({ type: 'PASSNEST_GET_CODE', recordId });
+    return answer && answer.ok ? applyCode(answer.code) : answer || { ok: false };
+  }
+
+  async function fillNewPassword(input) {
+    const answer = await send({ type: 'PASSNEST_GENERATE' });
+    if (!answer || !answer.ok) return answer || { ok: false };
+    const wanted = newPasswordFields(input);
+    const fields = wanted.length > 0 ? wanted : input && isPasswordInput(input) ? [input] : [];
+    if (fields.length === 0) return { ok: false, message: 'Click into the field for the new password first.' };
+    fields.forEach((field) => setNativeInputValue(field, answer.password));
+    ui.notice('Filled in a new password. PASSNEST asks to save it when you send the form.');
+    return { ok: true, message: 'Filled in a new password.' };
+  }
+
+  // --------------------------------------------------------------- popover
+
+  function removePopover() {
+    if (popover) popover.close();
+    popover = null;
+  }
+
+  function addItem(list, onClick, title, sub, action) {
+    const item = ui.el('button', 'item');
+    item.append(ui.el('div', 'title', title), ui.el('div', 'sub', sub));
+    onClick(item, () => {
+      removePopover();
+      action();
+    });
+    list.append(item);
+  }
+
+  function renderPopover(input, kind, response) {
+    removePopover();
+    if (!isVisible(input) || window.innerWidth < 220) return;
+    const matches = response.ok && Array.isArray(response.matches) ? response.matches : [];
+    const offersNew = response.ok && kind === 'login' && newPasswordFields(input).includes(input);
+    const useful = matches.filter((m) => (kind === 'code' ? m.hasCode : true));
+    const locked = response.status === 'locked';
+    if (useful.length === 0 && !offersNew && !locked) return;
+
+    const rect = input.getBoundingClientRect();
+    const place = {
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 310)),
+      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 200)),
+    };
+    popover = ui.show(`PASSNEST · ${window.location.hostname}`, place, (box, onClick) => {
+      if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost') {
+        box.append(ui.el('div', 'warn', 'This page is not encrypted. Others in the network can read what you send.'));
+      }
+      if (locked) {
+        box.append(ui.el('div', 'msg', 'Your vault is locked.'));
+        const row = ui.el('div', 'row');
+        const button = ui.el('button', 'btn main', 'Unlock PASSNEST');
+        onClick(button, () => {
+          send({ type: 'PASSNEST_FOCUS_APP' });
+          removePopover();
+        });
+        row.append(button);
+        box.append(row);
+        return;
+      }
+      const list = ui.el('div', 'list');
+      box.append(list);
+      if (offersNew) {
+        addItem(list, onClick, 'Use a strong new password', 'Made by PASSNEST just now', () => fillNewPassword(input));
+      }
+      for (const m of useful) {
+        const account = m.username || m.email || 'No user name';
+        if (kind === 'code') {
+          addItem(list, onClick, `Code for ${m.title || 'login'}`, account, () => fillCode(m.id));
+        } else {
+          addItem(list, onClick, m.title || 'Saved login', `${account} · ${m.matchLabel || ''}`, async () => {
+            const answer = await send({ type: 'PASSNEST_GET_CREDENTIAL', recordId: m.id });
+            if (answer && answer.ok && answer.credential) applyCredentialFill(answer.credential, false);
+          });
+        }
+      }
+    });
+  }
+
+  function send(payload) {
     return new Promise((resolve) => {
       try {
-        const p = api.runtime.sendMessage(payload, (res) => resolve(res));
-        if (p && typeof p.then === 'function') {
-          p.then(resolve).catch(() => resolve(null));
-        }
+        api.runtime.sendMessage(payload, (answer) => {
+          void api.runtime.lastError;
+          resolve(answer || null);
+        });
       } catch (_) {
         resolve(null);
       }
     });
   }
 
-  function handleFieldFocus(el) {
-    if (!isCandidateLoginInput(el)) return;
+  async function handleFieldFocus(el) {
+    const kind = kindOf(el);
+    if (!kind) return;
     activeInput = el;
-    lastFocusedLoginField = el;
-    sendBgMessage({ type: 'PASSNEST_LIST_MATCHES' }).then((res) => {
-      if (activeInput === el && res) {
-        renderPopover(el, res);
-      }
-    });
+    lastFocusedField = el;
+    const response = await send({ type: 'PASSNEST_LIST_MATCHES' });
+    if (response && activeInput === el) renderPopover(el, kind, response);
   }
 
-  document.addEventListener(
-    'focusin',
-    (e) => {
-      const target = e.target;
-      if (target && target.tagName === 'INPUT') {
-        handleFieldFocus(target);
-      }
-    },
-    true
-  );
+  document.addEventListener('focusin', (e) => {
+    if (e.target && e.target.tagName === 'INPUT') handleFieldFocus(e.target);
+  }, true);
 
-  document.addEventListener(
-    'mousedown',
-    (e) => {
-      if (popoverHost && !popoverHost.contains(e.target) && e.target !== activeInput) {
-        removePopover();
-      }
-    },
-    true
-  );
+  document.addEventListener('mousedown', (e) => {
+    if (popover && e.target !== popover.host && e.target !== activeInput) removePopover();
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') removePopover();
+  }, true);
 
   window.addEventListener('scroll', removePopover, true);
   window.addEventListener('resize', removePopover, true);
 
-  // Observe dynamically revealed password inputs (multi-step login forms).
+  // Logins in several steps put the focus into fields that appear later.
   const observer = new MutationObserver(() => {
     const focused = document.activeElement;
-    if (focused && focused.tagName === 'INPUT' && focused !== activeInput && isCandidateLoginInput(focused)) {
+    if (focused && focused.tagName === 'INPUT' && focused !== activeInput && kindOf(focused)) {
       handleFieldFocus(focused);
     }
   });
-  observer.observe(document.documentElement || document.body, {
-    childList: true,
-    subtree: true,
-  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+
+  // ---------------------------------------------------------------- saving
+
+  let lastSent = '';
+
+  /** Reads what the person is about to send, and lets PASSNEST compare it. */
+  function noticeLogin(origin) {
+    const scope = (origin && origin.form) || (origin && origin.tagName === 'FORM' ? origin : document);
+    const inputs = Array.from(scope.querySelectorAll('input'));
+    const filled = inputs.filter((i) => isPasswordInput(i) && i.value);
+    const first = filled[0] || inputs.find((i) => isUsernameInput(i) && i.value);
+    if (!first) return;
+    const fields = findLoginFields(first);
+    const named = [...fields.usernameFields, ...fields.emailFields].find((i) => i.value);
+    const username = named ? named.value.trim() : '';
+
+    let password = '';
+    if (filled.length > 0) {
+      const marked = filled.find((i) => autocompleteOf(i) === 'new-password');
+      password = (marked || (filled.length > 1 ? filled[1] : filled[0])).value;
+    }
+    const key = JSON.stringify([username, password]);
+    if ((!username && !password) || key === lastSent) return;
+    lastSent = key;
+    send({ type: 'PASSNEST_LOGIN_SENT', username, password, isChange: filled.length > 1 });
+    if (password) setTimeout(offerToSave, 2000);
+  }
+
+  document.addEventListener('submit', (e) => noticeLogin(e.target), true);
+  document.addEventListener('click', (e) => {
+    const button = e.isTrusted && e.target instanceof Element &&
+      e.target.closest('button, input[type="submit"], input[type="button"], [role="button"]');
+    if (button) noticeLogin(button);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.isTrusted && e.target instanceof HTMLInputElement) noticeLogin(e.target);
+  }, true);
+
+  let asking = false;
+
+  async function offerToSave() {
+    if (window !== window.top || asking) return;
+    asking = true;
+    try {
+      const passwordLeft = Array.from(document.querySelectorAll('input')).some(
+        (i) => isPasswordInput(i) && isVisible(i)
+      );
+      const waiting = await send({ type: 'PASSNEST_PENDING_SAVE' });
+      // While the password field is still there, the login probably failed.
+      if (!waiting || !waiting.ok || (passwordLeft && !waiting.isChange)) return;
+      const account = waiting.username ? ` for ${waiting.username}` : '';
+      const question = waiting.status === 'changed'
+        ? `Update the password of "${waiting.title}"${account}?`
+        : `Save the login${account} on ${waiting.host}?`;
+      const hint = waiting.status === 'locked' ? ' Unlock PASSNEST first.' : '';
+      for (;;) {
+        const choice = await ui.ask('PASSNEST', question + hint, [
+          waiting.status === 'changed' ? 'Update' : 'Save',
+          'Not now',
+          'Never on this site',
+        ]);
+        if (choice !== 0) {
+          send({ type: 'PASSNEST_DROP_SAVE', never: choice === 2 });
+          return;
+        }
+        const answer = await send({ type: 'PASSNEST_CONFIRM_SAVE' });
+        if (answer && answer.ok) {
+          ui.notice('Saved in PASSNEST.');
+          return;
+        }
+        if (!answer || answer.status !== 'locked') {
+          ui.notice((answer && answer.message) || 'PASSNEST could not save it.');
+          return;
+        }
+        send({ type: 'PASSNEST_FOCUS_APP' });
+      }
+    } finally {
+      asking = false;
+    }
+  }
+
+  // The page after the login asks for the answer.
+  setTimeout(offerToSave, 600);
+
+  // ------------------------------------------------- popup and shortcuts
+
+  async function runCommand(command) {
+    const input = targetField() || Array.from(document.querySelectorAll('input')).find(kindOf);
+    if (command === 'generate-password') return fillNewPassword(input);
+    const list = await send({ type: 'PASSNEST_LIST_MATCHES' });
+    if (!list) return { ok: false };
+    const wantsCode = command === 'fill-code';
+    const matches = (list.matches || []).filter((m) => !wantsCode || m.hasCode);
+    if (matches.length === 1) {
+      if (wantsCode) return fillCode(matches[0].id);
+      const answer = await send({ type: 'PASSNEST_GET_CREDENTIAL', recordId: matches[0].id });
+      return answer && answer.ok ? applyCredentialFill(answer.credential, true) : answer;
+    }
+    if (input && (matches.length > 1 || list.status === 'locked')) {
+      activeInput = input;
+      renderPopover(input, wantsCode ? 'code' : 'login', list);
+    } else {
+      ui.notice(list.message || 'PASSNEST has nothing for this website.');
+    }
+    return { ok: true };
+  }
 
   api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message && message.type === 'PASSNEST_APPLY_FILL' && message.credential) {
-      const result = applyCredentialFill(message.credential, Boolean(message.manual));
-      removePopover();
-      sendResponse(result);
-      return true;
+    if (!message) return false;
+    switch (message.type) {
+      case 'PASSNEST_APPLY_FILL':
+        removePopover();
+        sendResponse(applyCredentialFill(message.credential, Boolean(message.manual)));
+        return true;
+      case 'PASSNEST_APPLY_CODE':
+        removePopover();
+        sendResponse(applyCode(message.code));
+        return true;
+      case 'PASSNEST_COMMAND':
+        runCommand(message.command).then((answer) => sendResponse(answer || { ok: false }));
+        return true;
+      default:
+        return false;
     }
-    return false;
   });
 })();

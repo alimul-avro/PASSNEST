@@ -16,7 +16,6 @@ class SecurityInfoPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
-    final colors = context.colors;
     final kdf = services.session.kdfParameters;
 
     return PnPageScaffold(
@@ -27,47 +26,66 @@ class SecurityInfoPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const _Section(
+          _Section(
             title: 'Encryption',
+            body: services.session.isKdbx
+                ? 'Your database is a KeePass file (.kdbx, version 4). It is encrypted with '
+                    'AES-256 or ChaCha20 under a new random key for each write. Each block has '
+                    'an HMAC-SHA-256, so a changed file doesn\'t open. Passwords are encrypted '
+                    'a second time inside of it.'
+                : 'This vault has the older format of PASSNEST: AES-256-GCM with a new random '
+                    'nonce for each write. You can convert it to a KeePass database (.kdbx) in '
+                    'the settings.',
+          ),
+          _Section(
+            title: 'Master passphrase',
+            body: services.session.isKdbx
+                ? 'Your master passphrase is never stored. Argon2 turns it, together with your '
+                    'key file if you use one, into the key of the database. Argon2 needs much '
+                    'memory and time for each try, which slows down anyone who guesses. New '
+                    'databases get a setting that takes about a second on this device.'
+                : 'Your master passphrase is never stored. Argon2id turns it into a key that '
+                    'protects the random key of the vault.',
+          ),
+          if (kdf != null)
+            _Section(
+              title: 'Current parameters',
+              body: '${kdf.summaryLabel}\n'
+                  'Salt: ${kdf.salt.length} bytes (random per vault)',
+              mono: true,
+            ),
+          _Section(
+            title: 'Where your data is',
             body:
-                'Vault contents are encrypted with AES-256-GCM (96-bit random nonce per write, '
-                '128-bit authentication tag). The format version, schema version, write counter '
-                'and key-derivation parameters are authenticated as associated data, so changing '
-                'any of them makes decryption fail instead of silently weakening the vault.',
+                'In one encrypted file: ${services.storage.vaultFile.path}\n\n'
+                'PASSNEST writes a new file first and then puts it in the place of the old one, '
+                'so that a power cut can\'t damage it. Older copies are kept next to it. Nothing '
+                'unencrypted is written to the disk, except for what you export yourself.',
           ),
           const _Section(
-            title: 'Master passphrase and key hierarchy',
+            title: 'Internet access',
             body:
-                'Your master passphrase is never stored. It is converted to bytes and passed to '
-                'Argon2id together with a random 16-byte salt. The derived 256-bit key-encryption '
-                'key wraps a random 256-bit data key, which in turn encrypts the vault. Changing '
-                'the passphrase re-wraps the data key under a new salt; it does not re-encrypt the '
-                'contents with a passphrase-derived key.',
+                'PASSNEST uses the internet for two things, and only while "Internet access" is '
+                'on in the settings. It looks for updates on GitHub. And when you start the '
+                'check for leaked passwords, it sends the first 5 of 40 characters of a '
+                'fingerprint (SHA-1) of each password to haveibeenpwned.com, which answers with '
+                'hundreds of possible matches. Your passwords and accounts are never sent.',
           ),
-          _Section(
-            title: 'Current parameters',
-            body: kdf == null
-                ? 'The vault is locked, so its parameters are not loaded.'
-                : '${kdf.summaryLabel}\nSalt: ${kdf.salt.length} bytes (random per vault)\n'
-                    'Cipher: AES-256-GCM\nNonce: 96-bit random, unique per write',
-            mono: kdf != null,
-          ),
-          _Section(
-            title: 'Local storage',
+          const _Section(
+            title: 'Local sync',
             body:
-                'The encrypted vault is a single file in this user account\'s private application '
-                'data folder (${services.storage.vaultFile.path}). Writes are atomic: the new '
-                'file is written and flushed first, the previous file is rotated to a .bak copy, '
-                'and only then is the new file moved into place. No plaintext is written to '
-                'temporary files, journals or databases, because no database is used.',
+                'Local sync is off until you turn it on. It connects your own devices directly in '
+                'your network, and not through a server. Two devices have to be paired with a '
+                'code first. Everything between them is encrypted from end to end, and addresses '
+                'outside of private networks are refused.',
           ),
           const _Section(
             title: 'Clipboard',
             body:
                 'Copied secrets can be cleared automatically after a timeout you choose. PASSNEST '
-                'clears the clipboard only when it still contains the exact value it copied. It '
-                'cannot remove copies retained by third-party clipboard managers, keyboard '
-                'utilities or operating-system clipboard history.',
+                'clears the clipboard only when it still contains the exact value it copied. '
+                'Secrets are marked so that the clipboard history of Windows and the preview of '
+                'Android leave them out. Clipboard managers of other makers may ignore that.',
           ),
           const _Section(
             title: 'Biometric unlock',
@@ -83,7 +101,8 @@ class SecurityInfoPage extends StatelessWidget {
             title: 'Automatic locking',
             body:
                 'The vault locks after a configurable period without input, when the app is sent '
-                'to the background (optional), and when it resumes after being suspended longer '
+                'to the background (optional), when Windows is locked or goes to sleep '
+                '(optional), and when it resumes after being suspended longer '
                 'than the timeout. Locking clears the data key, drops the decrypted document, '
                 'closes any open detail or edit screen and clears a pending clipboard value. '
                 'Redrawing the previous content behind a lock overlay is not how locking works '
@@ -114,22 +133,6 @@ class SecurityInfoPage extends StatelessWidget {
                 'published primitives from a maintained cryptography package and keeps its '
                 'security-critical decisions documented, but that is not the same as a third-party '
                 'security audit.',
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: <Widget>[
-              Icon(Icons.wifi_off_rounded, size: 13, color: colors.textMuted),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'No network permission is requested on Android and no HTTP client is linked into the app.',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: colors.textMuted),
-                ),
-              ),
-            ],
           ),
           const SizedBox(height: AppSpacing.lg),
           PnInfoRow(
