@@ -64,7 +64,7 @@ jobs:
           $zip = "PASSNEST-v${{ steps.version.outputs.version }}-win64-portable.zip"
           Compress-Archive -Path "$out/*" -DestinationPath "$dist/$zip"
           $hash = (Get-FileHash "$dist/$zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $zip" | Set-Content "$dist/SHA256SUMS.txt"
+          "$hash  $zip"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -73,7 +73,7 @@ jobs:
           if-no-files-found: error
 
   android:
-    name: Check that Android builds
+    name: Build for Android
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -90,8 +90,19 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      # Not published: a release APK needs a private signing key first.
-      - run: flutter build apk --debug
+      # The signing key never leaves the owner's PC, so this APK is signed there before it is
+      # published. See RELEASING.md.
+      - name: Build
+        run: |
+          flutter build apk --release --target-platform android-arm,android-arm64
+          version=$(sed -nE 's/^version: *([0-9.]+).*/\1/p' pubspec.yaml)
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/dist/PASSNEST-v$version-android-unsigned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/
+          if-no-files-found: error
 
   draft:
     name: Create draft release
@@ -103,8 +114,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: windows
           path: dist
+          merge-multiple: true
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}

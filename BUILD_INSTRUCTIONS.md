@@ -119,8 +119,8 @@ spot. On the build machine:
 aapt dump permissions build/app/outputs/flutter-apk/app-release.apk
 ```
 
-The list must contain `android.permission.USE_BIOMETRIC` and **must not** contain
-`android.permission.INTERNET`.
+The list must contain `android.permission.USE_BIOMETRIC` and `android.permission.INTERNET`. The updater is
+the only code that may use the network.
 
 ## 7. Versioning
 
@@ -142,7 +142,7 @@ updates the Windows file version and the Android `versionCode`/`versionName`.
 
 1. `flutter analyze` clean, `flutter test` green.
 2. Version bumped in `pubspec.yaml`; `CHANGELOG.md` updated.
-3. Release APK permission dump checked (no `INTERNET`).
+3. Release APK permission dump checked (`INTERNET` only for the updater).
 4. Windows build launched, vault created, locked, unlocked, backup exported and restored.
 5. Cross-platform restore tested in both directions.
 6. Backup/restore and biometric behaviour exercised on a physical Android device.

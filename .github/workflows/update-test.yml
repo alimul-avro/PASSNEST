@@ -29,7 +29,8 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    # Visual Studio 2022: newer versions reject code in the local_auth plugin.
+    runs-on: windows-2022
     timeout-minutes: 45
     defaults:
       run:

@@ -9,7 +9,7 @@ PASSNEST supports two local-only password import workflows:
 
 ## Security Principles
 
-- **100% local processing**: CSV files are never uploaded, transmitted, or synced. PASSNEST has no network client and requests no Android `INTERNET` permission.
+- **100% local processing**: CSV files are never uploaded, transmitted, or synced. Only the updater can go online, and only if you allow it. It never reads the vault.
 - **No browser profile scraping**: PASSNEST deliberately does **not** extract passwords directly from browser SQLite databases or bypass OS DPAPI / Keystore protections. Only supported browser CSV exports are imported.
 - **Encrypted at rest**: Imported credentials are encrypted with AES-256-GCM inside `passnest.vault` in a single atomic write (with `.bak` rotation and rollback on disk error).
 - **Zero plaintext logs**: Credentials, usernames, URLs, and raw CSV lines are never written to application logs or temporary files.
