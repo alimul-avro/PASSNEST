@@ -4,6 +4,7 @@ import '../../application/app_services.dart';
 import '../../application/biometric_service.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/services/update_widgets.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/vault_storage.dart';
 import '../../design/components/pn_feedback.dart';
@@ -277,6 +278,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => services.autoLock.lockNow(),
             ),
           ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const _SettingsCard(
+          title: 'Updates',
+          subtitle: 'New versions come from GitHub and are checked before they install.',
+          children: <Widget>[UpdateSettings()],
         ),
         const SizedBox(height: AppSpacing.md),
         _SettingsCard(

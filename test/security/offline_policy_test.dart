@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Enforces the offline-only and no-placeholder rules at source level.
+/// Enforces the network policy and no-placeholder rules at source level.
 void main() {
   final manifest =
       File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
@@ -15,12 +15,10 @@ void main() {
       .where((file) => file.path.endsWith('.dart'))
       .toList();
 
-  test('the release Android manifest never requests INTERNET', () {
-    // Inspect the permission declaration, not comments that discuss it.
-    final internet = RegExp(
-      r'<uses-permission[^>]*android\.permission\.INTERNET',
-    );
-    expect(internet.hasMatch(manifest), isFalse);
+  test('the release Android manifest keeps its network policy', () {
+    // INTERNET serves the updater only, and the app asks before it goes online.
+    expect(manifest.contains('NETWORK POLICY'), isTrue);
+    expect(manifest.contains('android:usesCleartextTraffic="false"'), isTrue);
     expect(manifest.contains('android.permission.USE_BIOMETRIC'), isTrue);
     expect(manifest.contains('android:allowBackup="false"'), isTrue);
   });
@@ -54,11 +52,11 @@ void main() {
     }
   });
 
-  // The optional GitHub release check is the only code that may open a
+  // The GitHub updater is the only code that may open a
   // network connection. Every other file must stay offline, and the test
   // below pins the endpoint list of the one allowed file.
   const networkFiles = <String>{
-    'lib/core/services/github_update_service.dart',
+    'lib/core/services/app_updater.dart',
   };
 
   test('application code contains no network client usage', () {
@@ -84,7 +82,7 @@ void main() {
   });
 
   test('the release check only talks to GitHub over HTTPS', () {
-    final source = File('lib/core/services/github_update_service.dart')
+    final source = File('lib/core/services/app_updater.dart')
         .readAsStringSync();
     expect(source.contains('api.github.com'), isTrue,
         reason: 'the release check must use the GitHub API');

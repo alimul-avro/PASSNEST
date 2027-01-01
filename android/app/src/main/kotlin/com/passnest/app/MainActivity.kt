@@ -40,6 +40,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AppUpdates.attach(this, flutterEngine)
 
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
