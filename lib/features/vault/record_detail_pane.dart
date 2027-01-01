@@ -1,15 +1,28 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
 import '../../core/constants/app_metrics.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/utils/formatters.dart';
+import '../../data/file_gateway.dart';
 import '../../design/components/pn_feedback.dart';
 import '../../design/components/pn_foundation.dart';
+import '../../design/components/pn_inputs.dart';
+import '../../design/components/pn_qr_code.dart';
 import '../../design/components/pn_sensitive_value.dart';
 import '../../design/theme/app_colors.dart';
 import '../../design/theme/app_typography.dart';
+import '../../domain/models/record_type.dart';
+import '../../domain/models/vault_attachment.dart';
 import '../../domain/models/vault_field.dart';
 import '../../domain/models/vault_record.dart';
+import '../../domain/otp/otp_setup.dart';
+import '../../kdbx/field_references.dart';
+import '../autotype/auto_type_dialog.dart';
+import 'history_page.dart';
+import 'otp_widgets.dart';
 import 'record_form_page.dart';
 import 'record_visuals.dart';
 
@@ -46,12 +59,43 @@ class RecordDetailPane extends StatelessWidget {
     if (value.isEmpty) {
       return;
     }
-    final clipboard = AppScope.of(context).clipboard;
-    await clipboard.copy(value: value, sensitive: sensitive);
+    final services = AppScope.of(context);
+    await services.clipboard.copy(
+      value: FieldReferences.resolve(value, services.vault.records),
+      sensitive: sensitive,
+    );
     if (context.mounted) {
       showPnToast(context, _copyMessage(context, label),
           kind: PnToastKind.success);
     }
+  }
+
+  Future<void> _saveFile(BuildContext context, VaultAttachment file) async {
+    try {
+      final path = await const FileGateway().save(
+        title: 'Save a copy of the file',
+        fileName: file.name,
+        bytes: file.bytes,
+      );
+      if (path != null && context.mounted) {
+        showPnToast(context, 'Saved. This copy is not encrypted.',
+            kind: PnToastKind.success);
+      }
+    } catch (error) {
+      if (context.mounted) {
+        showPnToast(context, safeErrorMessage(error), kind: PnToastKind.error);
+      }
+    }
+  }
+
+  /// The text that phones read to join a Wi-Fi network.
+  static String wifiCode(VaultRecord record) {
+    String escape(String s) =>
+        s.replaceAllMapped(RegExp(r'([\\;,":])'), (m) => '\\${m[1]}');
+    final password = record.valueOf('password');
+    return 'WIFI:T:${password.isEmpty ? 'nopass' : 'WPA'};'
+        'S:${escape(record.valueOf('ssid'))};'
+        '${password.isEmpty ? '' : 'P:${escape(password)};'};';
   }
 
   Future<void> _delete(BuildContext context) async {
@@ -59,8 +103,9 @@ class RecordDetailPane extends StatelessWidget {
     final confirmed = await showPnConfirmDialog(
       context,
       title: 'Delete this item?',
-      message:
-          '"${record.title}" and all of its fields will be removed from your vault.',
+      message: services.vault.document.recycleBinEnabled
+          ? '"${record.title}" moves to the recycle bin, where you can restore it.'
+          : '"${record.title}" and all of its fields will be removed from your vault.',
       confirmLabel: 'Delete item',
       destructive: true,
     );
@@ -89,7 +134,8 @@ class RecordDetailPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
     final colors = context.colors;
-    final category = services.vault.document.categoryName(record.categoryId);
+    final category = services.vault.document.categoryPath(record.categoryId);
+    final otp = OtpSetup.of(record);
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -167,8 +213,65 @@ class RecordDetailPane extends StatelessWidget {
             ),
           ],
         ),
+        if (record.type == RecordType.wifi ||
+            record.history.isNotEmpty ||
+            (Platform.isWindows &&
+                record.type == RecordType.login)) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: <Widget>[
+              if (Platform.isWindows && record.type == RecordType.login)
+                TextButton.icon(
+                  icon: const Icon(Icons.keyboard_rounded, size: 16),
+                  label: const Text('Auto-type'),
+                  onPressed: () => typeIntoLastWindow(context, record),
+                ),
+              if (record.type == RecordType.wifi)
+                TextButton.icon(
+                  icon: const Icon(Icons.qr_code_rounded, size: 16),
+                  label: const Text('Show as QR code'),
+                  onPressed: () => showQrCode(
+                    context,
+                    title: record.title,
+                    text: wifiCode(record),
+                    note: 'Scan this with a phone to join the network.',
+                  ),
+                ),
+              if (record.history.isNotEmpty)
+                TextButton.icon(
+                  icon: const Icon(Icons.history_rounded, size: 16),
+                  label: Text('History (${record.history.length})'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => HistoryPage(recordId: record.id),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        if (record.isExpired) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          PnNotice(
+            message: 'Expired ${Formats.relative(record.expiresAt)}. Change it '
+                'and set a new date.',
+            tone: PnToastKind.warning,
+          ),
+        ],
         const SizedBox(height: AppSpacing.xl),
-        for (final field in record.fields) ...<Widget>[
+        if (otp != null) ...<Widget>[
+          OtpCodeView(
+            key: ValueKey<String>(record.id),
+            record: record,
+            setup: otp,
+            onCopy: (code) => _copy(context, code, 'Code', sensitive: true),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        for (final field in record.fields.where(
+            (f) => otp == null || f.key != OtpSetup.fieldKey)) ...<Widget>[
           _DetailField(
             field: field,
             onCopy: (value) => _copy(
@@ -207,6 +310,28 @@ class RecordDetailPane extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
+        if (record.attachments.isNotEmpty) ...<Widget>[
+          const PnLabel('Files'),
+          for (final file in record.attachments)
+            Row(
+              children: <Widget>[
+                Icon(Icons.insert_drive_file_outlined,
+                    size: 16, color: colors.textMuted),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                      '${file.name} · ${formatBytes(file.bytes.length)}',
+                      overflow: TextOverflow.ellipsis),
+                ),
+                PnIconButton(
+                  icon: Icons.save_alt_rounded,
+                  tooltip: 'Save a copy',
+                  onPressed: () => _saveFile(context, file),
+                ),
+              ],
+            ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         if (record.tags.isNotEmpty) ...<Widget>[
           Wrap(
             spacing: AppSpacing.xs,
@@ -238,6 +363,13 @@ class RecordDetailPane extends StatelessWidget {
                 mono: true,
                 labelWidth: 80,
               ),
+              if (record.expiresAt != null)
+                PnInfoRow(
+                  label: 'Expires',
+                  value: Formats.dateTime(record.expiresAt!),
+                  mono: true,
+                  labelWidth: 80,
+                ),
               PnInfoRow(
                 label: 'Type',
                 value: record.type.label,
@@ -260,7 +392,7 @@ class RecordDetailPane extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(
-                'Stored encrypted in your local vault. Hidden values stay masked until you reveal them.',
+                'Stored encrypted in your vault. Hidden values stay masked until you reveal them.',
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall

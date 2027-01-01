@@ -44,6 +44,9 @@ class VaultStorage {
 
   /// The name of a new vault in the private folder.
   static const String newVaultName = 'PASSNEST.kdbx';
+
+  /// The vault of an older version, after it was turned into a KDBX file.
+  static const String convertedName = 'passnest-before-kdbx.vault';
   static const int _backupCount = 7;
 
   final Directory _directory;

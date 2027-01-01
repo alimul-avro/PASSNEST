@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'application/app_services.dart';
 import 'design/theme/app_theme.dart';
 import 'features/autofill/android_autofill_auth_screen.dart';
+import 'features/autotype/auto_type_dialog.dart';
 import 'features/onboarding/onboarding_flow.dart';
 import 'features/shell/home_shell.dart';
 import 'features/unlock/unlock_screen.dart';
@@ -31,11 +32,32 @@ class _PassNestAppState extends State<PassNestApp> {
   void initState() {
     super.initState();
     widget.services.session.addListener(_handleSessionState);
+    widget.services.autoType.addListener(_showAutoType);
+  }
+
+  bool _autoTypeOpen = false;
+
+  /// Asks what to type into the window where the shortcut was pressed.
+  Future<void> _showAutoType() async {
+    final autoType = widget.services.autoType;
+    if (_autoTypeOpen ||
+        autoType.pending == null ||
+        !widget.services.session.isUnlocked) {
+      return;
+    }
+    _autoTypeOpen = true;
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _navigatorKey.currentContext;
+    if (at != null && at.mounted && widget.services.session.isUnlocked) {
+      await showAutoTypeDialog(at);
+    }
+    _autoTypeOpen = false;
   }
 
   @override
   void dispose() {
     widget.services.session.removeListener(_handleSessionState);
+    widget.services.autoType.removeListener(_showAutoType);
     super.dispose();
   }
 
@@ -44,6 +66,7 @@ class _PassNestAppState extends State<PassNestApp> {
   /// visible above the lock screen.
   void _handleSessionState() {
     if (widget.services.session.isUnlocked) {
+      unawaited(_showAutoType());
       return;
     }
     unawaited(widget.services.clipboard.clearNow());

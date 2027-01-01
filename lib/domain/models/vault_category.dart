@@ -70,8 +70,7 @@ class VaultCategory {
       createdAt:
           DateTime.tryParse(map['createdAt']?.toString() ?? '')?.toUtc() ??
               DateTime.now().toUtc(),
-      updatedAt:
-          DateTime.tryParse(map['updatedAt']?.toString() ?? '')?.toUtc(),
+      updatedAt: DateTime.tryParse(map['updatedAt']?.toString() ?? '')?.toUtc(),
       parentId: map['parentId'] is String ? map['parentId'] as String : null,
       notes: map['notes'] is String ? map['notes'] as String : '',
       extra: map['extra'] is String ? map['extra'] as String : null,

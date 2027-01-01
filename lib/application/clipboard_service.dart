@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../core/platform/system_bridge.dart';
 import '../design/theme/theme_controller.dart';
 
 /// Clipboard handling with best-effort automatic clearing.
@@ -41,7 +42,9 @@ class ClipboardService {
     if (value.isEmpty) {
       return;
     }
-    await Clipboard.setData(ClipboardData(text: value));
+    if (!sensitive || !await SystemBridge.instance.copySecret(value)) {
+      await Clipboard.setData(ClipboardData(text: value));
+    }
     _clearTimer?.cancel();
     _pendingValue = null;
     _pendingSince = null;

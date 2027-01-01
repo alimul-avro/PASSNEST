@@ -9,7 +9,7 @@ import 'vault_merge.dart';
 class VaultSyncData implements LanData {
   VaultSyncData({
     required this.merge,
-    required this.deviceName,
+    required this.name,
     required this.isPhone,
     required this.changes,
     required this.onImported,
@@ -17,8 +17,9 @@ class VaultSyncData implements LanData {
 
   /// The vault that is open now.
   final VaultMerge Function() merge;
+  final String Function() name;
   @override
-  final String deviceName;
+  String get deviceName => name();
   @override
   final bool isPhone;
   @override

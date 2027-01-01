@@ -32,7 +32,7 @@ class Device {
   Device(this.name, int port, List<int> search, {bool phone = false}) {
     data = VaultSyncData(
       merge: () => VaultMerge(document),
-      deviceName: name,
+      name: () => name,
       isPhone: phone,
       changes: _changes.stream,
       onImported: () {

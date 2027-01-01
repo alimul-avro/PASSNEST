@@ -53,13 +53,34 @@ void main() {
     }
   });
 
-  // Only the GitHub updater and local sync may open a network connection.
-  // Every other file must stay offline, and the tests below pin where these
-  // two may connect to.
+  // Only the GitHub updater, the breach check and local sync may open a
+  // network connection. Every other file must stay offline, and the tests
+  // below pin where these may connect to.
   const networkFiles = <String>{
     'lib/core/services/app_updater.dart',
+    'lib/core/services/breach_check.dart',
     'lib/sync/lan_transport.dart',
   };
+
+  test('the breach check talks to one host, and asks for permission', () {
+    final source =
+        File('lib/core/services/breach_check.dart').readAsStringSync();
+    expect(
+        RegExp(r"Uri\.\w+\('([^']+)'")
+            .allMatches(source)
+            .map((match) => match.group(1)),
+        <String>['api.pwnedpasswords.com']);
+    expect(source.contains('http://'), isFalse);
+    for (final file in libFiles) {
+      if (file.path.endsWith('breach_check.dart')) {
+        continue;
+      }
+      final content = file.readAsStringSync();
+      if (content.contains('BreachCheck(')) {
+        expect(content.contains('online: AppUpdater.instance.online'), isTrue);
+      }
+    }
+  });
 
   test('local sync accepts addresses of the local network only', () {
     for (final address in <String>['192.168.1.2', '10.0.0.5', '172.16.9.9']) {

@@ -202,7 +202,8 @@ class VaultSession extends ChangeNotifier {
   /// Creates a KDBX database, which KeePassXC and other apps can also open.
   ///
   /// [document] fills it with existing contents. Fails if the file exists,
-  /// unless [replace] is set.
+  /// unless [replace] is set. With [storage], the session continues there
+  /// after the file is written.
   Future<void> createDatabase({
     required String passphrase,
     Uint8List? keyFileKey,
@@ -210,13 +211,19 @@ class VaultSession extends ChangeNotifier {
     KdbxCipher cipher = KdbxCipher.aes256,
     KdbxKdf? kdf,
     bool replace = false,
+    VaultStorage? storage,
+    String scope = '',
+    bool requireStrength = true,
   }) async {
-    if (!replace && await _storage.hasAnyVaultFile()) {
+    final target = storage ?? _storage;
+    if (!replace && await target.hasAnyVaultFile()) {
       throw const ValidationException(
           'A vault already exists at this place. Unlock it instead.');
     }
     final assessment = _authService.assess(passphrase);
-    if (!assessment.isValid && (keyFileKey == null || passphrase.isNotEmpty)) {
+    if (requireStrength &&
+        !assessment.isValid &&
+        (keyFileKey == null || passphrase.isNotEmpty)) {
       throw ValidationException(assessment.blockingError!);
     }
     _setBusy(true);
@@ -231,7 +238,11 @@ class VaultSession extends ChangeNotifier {
           KeyFile.compositeKey(password: passphrase, keyFileKey: keyFileKey);
       final transformed = await KdbxDatabase.transform(settings.kdf, composite);
       final bytes = await KdbxDatabase.save(contents, settings, transformed);
-      await _storage.writeBytes(bytes);
+      await target.writeBytes(bytes);
+      if (storage != null) {
+        _storage = storage;
+        _secureKeyStore.scope = scope;
+      }
       _installKdbx(
         bytes: bytes,
         opened: OpenedKdbx(
@@ -319,6 +330,7 @@ class VaultSession extends ChangeNotifier {
   /// [keyFileKey] is the key file to use from now on, if any.
   Future<void> changeKdbxKey({
     required String currentPassphrase,
+    Uint8List? currentKeyFileKey,
     required String newPassphrase,
     required Uint8List? keyFileKey,
     KdbxCipher? cipher,
@@ -329,10 +341,11 @@ class VaultSession extends ChangeNotifier {
         (keyFileKey == null || newPassphrase.isNotEmpty)) {
       throw ValidationException(assessment.blockingError!);
     }
-    if (!await verifyPassphrase(currentPassphrase)) {
+    if (!await verifyPassphrase(currentPassphrase,
+        keyFileKey: currentKeyFileKey)) {
       await _authService.recordFailure();
       throw const InvalidPassphraseException(
-          'The current master passphrase is not correct.');
+          'The current passphrase or key file is not correct.');
     }
     _setBusy(true);
     try {
@@ -624,6 +637,13 @@ class VaultSession extends ChangeNotifier {
     required VaultDocument document,
     bool replaceExisting = false,
   }) async {
+    if (_storage.isKdbx) {
+      return createDatabase(
+        passphrase: masterPassphrase,
+        document: document,
+        replace: replaceExisting,
+      );
+    }
     if (!replaceExisting && await _storage.hasAnyVaultFile()) {
       throw const AppException(
         AppErrorCode.validation,
@@ -677,18 +697,19 @@ class VaultSession extends ChangeNotifier {
 
   /// Verifies the current master passphrase without changing anything.
   /// Used before destructive operations and before changing the passphrase.
-  Future<bool> verifyPassphrase(String passphrase) async {
+  Future<bool> verifyPassphrase(String passphrase,
+      {Uint8List? keyFileKey}) async {
     final current = _file;
     final key = requireDataKey();
     if (_kdbx != null) {
       // After a biometric unlock it is not known whether a key file is part of
       // the key, so the key file must be chosen again before changes.
-      if (passphrase.isEmpty && _keyFileKey == null) {
+      final fileKey = keyFileKey ?? _keyFileKey?.bytes;
+      if (passphrase.isEmpty && fileKey == null) {
         return false;
       }
       return constantTimeEquals(
-          KeyFile.compositeKey(
-              password: passphrase, keyFileKey: _keyFileKey?.bytes),
+          KeyFile.compositeKey(password: passphrase, keyFileKey: fileKey),
           key.bytes);
     }
     if (current == null) {

@@ -22,7 +22,16 @@ class PreferencesStore {
   static const String _importHistoryKey = 'passnest.importHistory.v1';
   static const String _allowedExtensionIdsKey = 'passnest.allowedExtensionIds';
 
+  static const String _databasesKey = 'passnest.databases.v1';
+
   final SharedPreferences _preferences;
+
+  /// Where the databases of this device are, newest first, as JSON.
+  String? readDatabases() => _preferences.getString(_databasesKey);
+
+  Future<void> writeDatabases(String json) async {
+    await _preferences.setString(_databasesKey, json);
+  }
 
   static Future<PreferencesStore> open() async {
     final prefs = await SharedPreferences.getInstance();

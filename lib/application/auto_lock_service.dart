@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../core/platform/system_bridge.dart';
 import '../core/security/safe_logger.dart';
 import '../design/theme/theme_controller.dart';
 import 'vault_session.dart';
@@ -16,13 +17,8 @@ import 'vault_session.dart';
 ///  3. Elapsed-time on resume: if the app was suspended longer than the
 ///     timeout, it locks even if the background trigger is disabled.
 ///
-/// About the Windows session lock: PASSNEST does not install a native
-/// WTSSessionNotification hook. Instead, locking the Windows session causes the
-/// app to lose the foreground and stop running its ticker; on resume the
-/// elapsed-wall-clock check above locks the vault. This covers the same
-/// security outcome (no unlocked vault after a session lock or sleep) using
-/// supported Flutter lifecycle signals only. This limitation is documented in
-/// SECURITY_IMPLEMENTATION_NOTES.md.
+/// The vault also locks when Windows is locked or goes to sleep. That signal
+/// comes from [SystemBridge.onSystemLocked].
 class AutoLockService with WidgetsBindingObserver {
   AutoLockService({
     required VaultSession session,
@@ -92,7 +88,11 @@ class AutoLockService with WidgetsBindingObserver {
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:
         _backgroundedAt = _clock();
-        if (_session.isUnlocked && _settings.settings.lockOnBackground) {
+        // A file dialog or the camera that the person just opened from here
+        // covers the app on Android. That is not leaving it.
+        if (_session.isUnlocked &&
+            _settings.settings.lockOnBackground &&
+            !OutsideScreen.isOpen) {
           _lockedByLifecycle = true;
           _session.lock();
           SafeLogger.securityEvent('vault_locked_background');

@@ -9,8 +9,8 @@ import 'design/brand/passnest_logo.dart';
 
 /// Entry point. Boots the service graph, then hands control to the vault gate.
 ///
-/// No network, analytics, telemetry or remote configuration is initialised
-/// here, because none exists anywhere in the application.
+/// There are no analytics, telemetry or remote configuration anywhere in the
+/// application. Updates and local sync start only after the person allows them.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {

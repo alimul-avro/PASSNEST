@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
 import '../../application/biometric_service.dart';
+import '../../application/database_service.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/formatters.dart';
@@ -13,6 +14,8 @@ import '../../design/components/pn_inputs.dart';
 import '../../design/theme/app_colors.dart';
 import '../auth/auth_scaffold.dart';
 import '../backup/restore_flow_page.dart';
+import '../databases/key_file_row.dart';
+import '../databases/open_database.dart';
 
 /// Vault unlock: master passphrase first, biometrics as an optional shortcut.
 class UnlockScreen extends StatefulWidget {
@@ -33,6 +36,31 @@ class _UnlockScreenState extends State<UnlockScreen> {
   Duration? _cooldown;
   Timer? _cooldownTimer;
   bool _probed = false;
+  ChosenKeyFile? _keyFile;
+  String? _shownDatabase;
+
+  /// Prepares the screen for the database that is chosen now.
+  Future<void> _databaseChanged() async {
+    final current = AppScope.of(context).databases.current;
+    if (current.path == _shownDatabase) {
+      return;
+    }
+    _shownDatabase = current.path;
+    _passphraseController.clear();
+    setState(() {
+      _keyFile = null;
+      _error = null;
+      _biometricAvailable = false;
+    });
+    unawaited(_probeBiometrics());
+    final keyFilePath = current.keyFilePath;
+    if (keyFilePath != null) {
+      final keyFile = await ChosenKeyFile.fromPath(keyFilePath);
+      if (mounted && _shownDatabase == current.path) {
+        setState(() => _keyFile = keyFile);
+      }
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -41,14 +69,22 @@ class _UnlockScreenState extends State<UnlockScreen> {
       return;
     }
     _probed = true;
-    unawaited(_probeBiometrics());
+    _databases = AppScope.of(context).databases..addListener(_databaseChanged);
+    unawaited(Future<void>.microtask(() {
+      if (mounted) {
+        _databaseChanged();
+      }
+    }));
     _refreshCooldown();
     _cooldownTimer =
         Timer.periodic(const Duration(seconds: 1), (_) => _refreshCooldown());
   }
 
+  DatabaseService? _databases;
+
   @override
   void dispose() {
+    _databases?.removeListener(_databaseChanged);
     _cooldownTimer?.cancel();
     _passphraseController.dispose();
     _focusNode.dispose();
@@ -81,7 +117,8 @@ class _UnlockScreenState extends State<UnlockScreen> {
       return;
     }
     final passphrase = _passphraseController.text;
-    if (passphrase.isEmpty) {
+    final keyFile = _keyFile;
+    if (passphrase.isEmpty && keyFile == null) {
       setState(() => _error = 'Enter your master passphrase.');
       return;
     }
@@ -91,8 +128,9 @@ class _UnlockScreenState extends State<UnlockScreen> {
       _error = null;
     });
     try {
-      await services.session.unlock(passphrase);
+      await services.session.unlock(passphrase, keyFileKey: keyFile?.key);
       _passphraseController.clear();
+      await services.databases.rememberKeyFile(keyFile?.path);
     } catch (error) {
       if (!mounted) {
         return;
@@ -209,16 +247,6 @@ class _UnlockScreenState extends State<UnlockScreen> {
                 icon: Icons.lock_outline_rounded,
                 color: colors.textMuted,
               ),
-              const Spacer(),
-              Text(
-                'Offline',
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall
-                    ?.copyWith(color: colors.textMuted),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Icon(Icons.wifi_off_rounded, size: 13, color: colors.textMuted),
             ],
           ),
           const SizedBox(height: AppSpacing.xxl),
@@ -229,6 +257,9 @@ class _UnlockScreenState extends State<UnlockScreen> {
                 'Your vault is encrypted on this device. Enter your master passphrase to open it.',
           ),
           const SizedBox(height: AppSpacing.xxl),
+          const PnLabel('Database'),
+          DatabaseSwitcher(enabled: !_busy),
+          const SizedBox(height: AppSpacing.lg),
           PnTextField(
             controller: _passphraseController,
             label: 'Master passphrase',
@@ -250,6 +281,13 @@ class _UnlockScreenState extends State<UnlockScreen> {
               ],
             ),
           ),
+          if (services.session.storage.isKdbx) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            KeyFileRow(
+              value: _keyFile,
+              onChanged: (file) => setState(() => _keyFile = file),
+            ),
+          ],
           if (_error != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             AuthError(message: _error!),
@@ -301,7 +339,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
           Text(
-            'Argon2id · AES-256-GCM · stored only on this device',
+            'Decrypted only in the memory of this device',
             textAlign: TextAlign.center,
             style: Theme.of(context)
                 .textTheme

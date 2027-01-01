@@ -28,6 +28,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var autofillChannel: MethodChannel? = null
+    private var systemBridge: SystemBridge? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (systemBridge?.onActivityResult(requestCode, resultCode) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
 
     /// Keeps vault contents out of screenshots, recordings and the recents view.
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +48,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AppUpdates.attach(this, flutterEngine)
+        systemBridge = SystemBridge(this, flutterEngine)
 
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

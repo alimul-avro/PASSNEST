@@ -1,11 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
 import '../../application/biometric_service.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/platform/system_bridge.dart';
 import '../../core/services/update_widgets.dart';
 import '../../core/utils/formatters.dart';
+import '../../data/file_gateway.dart';
 import '../../data/vault_storage.dart';
 import '../../design/components/pn_feedback.dart';
 import '../../design/components/pn_foundation.dart';
@@ -13,6 +17,7 @@ import '../../design/components/pn_inputs.dart';
 import '../../design/layout/responsive.dart';
 import '../../design/theme/app_colors.dart';
 import '../../design/theme/app_typography.dart';
+import '../databases/open_database.dart';
 import '../../domain/models/app_settings.dart';
 import '../shell/shell_section.dart';
 import 'about_page.dart';
@@ -113,8 +118,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// A file outside the app's folder is the person's own. It only leaves the
+  /// list here.
+  Future<void> _forgetDatabase() async {
+    final services = AppScope.of(context);
+    final database = services.databases.current;
+    final confirmed = await showPnConfirmDialog(
+      context,
+      title: 'Take "${database.name}" off the list?',
+      message: 'PASSNEST locks and forgets this database and its biometric '
+          'unlock. The file stays where it is: ${database.path}',
+      confirmLabel: 'Take off the list',
+      destructive: true,
+    );
+    if (confirmed) {
+      await services.settings.setBiometricUnlockEnabled(false);
+      await services.databases.removeCurrent();
+    }
+  }
+
+  Future<void> _toggleShortcut(bool on) async {
+    final settings = AppScope.of(context).settings;
+    if (on && !await SystemBridge.instance.setHotkey(true)) {
+      if (mounted) {
+        showPnToast(context, 'Another program uses Ctrl+Alt+A already',
+            kind: PnToastKind.error);
+      }
+      return;
+    }
+    await settings.update(settings.settings.copyWith(autoTypeShortcut: on));
+  }
+
+  Future<void> _saveCopy() async {
+    final services = AppScope.of(context);
+    try {
+      final path = await const FileGateway().save(
+        title: 'Save a copy of the database',
+        fileName: '${services.databases.current.name}.kdbx',
+        bytes: await services.session.exportKdbx(),
+      );
+      if (path != null && mounted) {
+        showPnToast(context, 'Copy saved', kind: PnToastKind.success);
+      }
+    } catch (error) {
+      if (mounted) {
+        showPnToast(context, safeErrorMessage(error), kind: PnToastKind.error);
+      }
+    }
+  }
+
   Future<void> _deleteVault() async {
     final services = AppScope.of(context);
+    if (!services.databases.isPrivate) {
+      return _forgetDatabase();
+    }
     final first = await showPnConfirmDialog(
       context,
       title: 'Delete this vault?',
@@ -142,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await services.biometrics.removeEnrollment();
       await services.settings.setBiometricUnlockEnabled(false);
-      await services.vault.deleteVault();
+      await services.databases.removeCurrent();
       if (mounted) {
         showPnToast(context, 'Vault deleted', kind: PnToastKind.warning);
       }
@@ -250,6 +307,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   services.settings.setClipboardClearSeconds(value),
             ),
             const Divider(),
+            if (Platform.isWindows) ...<Widget>[
+              PnSwitchRow(
+                title: 'Lock when Windows locks or sleeps',
+                subtitle: 'Recommended.',
+                value: settings.lockOnSystemLock,
+                onChanged: (value) => services.settings
+                    .update(settings.copyWith(lockOnSystemLock: value)),
+              ),
+              const Divider(),
+              PnSwitchRow(
+                title: 'Hide from screenshots and screen sharing',
+                subtitle:
+                    'Other people see nothing of PASSNEST in a video call.',
+                value: settings.screenProtection,
+                onChanged: (value) => services.settings
+                    .update(settings.copyWith(screenProtection: value)),
+              ),
+              const Divider(),
+              PnSwitchRow(
+                title: 'Auto-type with Ctrl+Alt+A',
+                subtitle:
+                    'Press it in any program to choose a login that PASSNEST '
+                    'types there.',
+                value: settings.autoTypeShortcut,
+                onChanged: _toggleShortcut,
+              ),
+              const Divider(),
+            ],
             PnSwitchRow(
               title: 'Biometric unlock',
               subtitle: _biometricBusy
@@ -263,8 +348,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Divider(),
             _ActionRow(
               icon: Icons.lock_reset_rounded,
-              title: 'Change master passphrase',
-              subtitle: 'Re-wraps the vault key with a new Argon2id salt.',
+              title: services.session.isKdbx
+                  ? 'Change passphrase, key file or encryption'
+                  : 'Change master passphrase',
+              subtitle: 'Encrypts the vault again with a new key.',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const ChangePassphrasePage(),
@@ -282,8 +369,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: AppSpacing.md),
         const _SettingsCard(
           title: 'Updates',
-          subtitle: 'New versions come from GitHub and are checked before they install.',
+          subtitle:
+              'New versions come from GitHub and are checked before they install.',
           children: <Widget>[UpdateSettings()],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _SettingsCard(
+          title: 'Local sync',
+          subtitle:
+              'Works without internet access, and only inside your own network.',
+          children: <Widget>[
+            _ActionRow(
+              icon: Icons.sync_lock_rounded,
+              title: services.sync.enabled ? 'On' : 'Off',
+              subtitle: services.sync.enabled
+                  ? '${services.sync.devices.length} devices · '
+                      '${services.sync.connectedCount} connected now'
+                  : 'Keep your PC and phone the same without a cloud.',
+              onTap: () => widget.onOpenSection(ShellSection.sync),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
         _SettingsCard(
@@ -349,17 +454,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Divider(),
             PnInfoRow(
               label: 'Key derivation',
-              value: services.session.kdfParameters?.summaryLabel ??
-                  'Argon2id (vault locked)',
-            ),
-            const PnInfoRow(
-              label: 'Encryption',
-              value: 'AES-256-GCM · 96-bit nonce · 128-bit tag',
+              value: services.session.kdfLabel,
             ),
             PnInfoRow(
-              label: 'Vault schema',
-              value: 'v${services.vault.document.schemaVersion}',
-              mono: true,
+              label: 'Encryption',
+              value: services.session.cipherLabel,
+            ),
+            PnInfoRow(
+              label: 'Format',
+              value: services.session.isKdbx
+                  ? 'KDBX 4 (KeePass, KeePassXC)'
+                  : 'PASSNEST v1',
             ),
             PnInfoRow(
               label: 'Created',
@@ -368,13 +473,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
             PnInfoRow(
               label: 'Contents',
               value:
-                  '${services.vault.records.length} items · ${services.vault.document.categories.length} categories',
+                  '${services.vault.records.length} items · ${services.vault.document.visibleCategories.length} categories',
             ),
             const PnInfoRow(
               label: 'Backup format',
               value: 'passnest.backup v1 (.pnvault)',
             ),
             const SizedBox(height: AppSpacing.sm),
+            if (services.session.isKdbx)
+              _ActionRow(
+                icon: Icons.save_alt_rounded,
+                title: 'Save a copy as .kdbx',
+                subtitle: 'Encrypted with the same passphrase and key file.',
+                onTap: _saveCopy,
+              )
+            else
+              _ActionRow(
+                icon: Icons.swap_horiz_rounded,
+                title: 'Switch to the KeePass format',
+                subtitle: 'Turns this vault into a .kdbx database.',
+                onTap: () => convertVault(context),
+              ),
+            _ActionRow(
+              icon: Icons.health_and_safety_outlined,
+              title: 'Password health',
+              subtitle: 'Weak, reused, old, expired and leaked passwords.',
+              onTap: () => widget.onOpenSection(ShellSection.health),
+            ),
+            _ActionRow(
+              icon: Icons.delete_outline_rounded,
+              title: 'Recycle bin',
+              subtitle: '${services.vault.trash.length} deleted items.',
+              onTap: () => widget.onOpenSection(ShellSection.recycleBin),
+            ),
             _ActionRow(
               icon: Icons.file_download_outlined,
               title: 'Import passwords',
@@ -384,7 +515,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _ActionRow(
               icon: Icons.phonelink_lock_rounded,
               title: 'Autofill',
-              subtitle: 'Android Autofill Service and Windows browser extension setup.',
+              subtitle:
+                  'Android Autofill Service and Windows browser extension setup.',
               onTap: () => widget.onOpenSection(ShellSection.autofill),
             ),
             _ActionRow(
@@ -404,9 +536,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: <Widget>[
             _ActionRow(
               icon: Icons.delete_forever_outlined,
-              title: 'Delete vault from this device',
-              subtitle:
-                  'Removes the encrypted vault and biometric enrollment. Requires confirmation twice.',
+              title: services.databases.isPrivate
+                  ? 'Delete vault from this device'
+                  : 'Take this database off the list',
+              subtitle: services.databases.isPrivate
+                  ? 'Removes the encrypted vault, its daily copies and biometric unlock. Asks twice.'
+                  : 'The file stays where it is.',
               destructive: true,
               onTap: _deleteVault,
             ),
@@ -431,7 +566,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _ActionRow(
               icon: Icons.info_outline_rounded,
               title: 'About PASSNEST',
-              subtitle: 'Version ${services.appVersion} · offline by design.',
+              subtitle: 'Version ${services.appVersion}',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const AboutPage()),
               ),
@@ -440,12 +575,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Row(
                 children: <Widget>[
-                  Icon(Icons.wifi_off_rounded,
+                  Icon(Icons.shield_outlined,
                       size: 12, color: colors.textMuted),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      'No network access · no account · no telemetry',
+                      'No account · no cloud · no telemetry',
                       style: AppTypography.mono(
                         context,
                         size: 10.5,

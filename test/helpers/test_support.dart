@@ -13,6 +13,7 @@ import 'package:passnest/data/vault_storage.dart';
 import 'package:passnest/domain/models/record_type.dart';
 import 'package:passnest/domain/models/vault_field.dart';
 import 'package:passnest/domain/models/vault_record.dart';
+import 'package:passnest/kdbx/kdbx_ciphers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Real crypto engine with deliberately cheaper KDF parameters so tests stay
@@ -132,7 +133,8 @@ VaultRecord sampleLogin({
   return VaultRecord(
     // The id must be unique per instance even when two records share a title
     // and identifier (that is exactly the duplicate case under test).
-    id: 'record-${title.toLowerCase()}-${username.hashCode}-${password.hashCode}',
+    id: idForUuid(uuidForId(
+        'record-${title.toLowerCase()}-${username.hashCode}-${password.hashCode}')),
     type: RecordType.login,
     title: title,
     favorite: favorite,

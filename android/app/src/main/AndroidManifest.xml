@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Only for the updater, which asks GitHub for new versions of PASSNEST. -->
+    <!-- For local sync, and for the updater and breach check when allowed. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -7,10 +7,15 @@
 
     <!--
       NETWORK POLICY
-      INTERNET is used only by the updater, which asks GitHub for new versions
-      of PASSNEST and accepts only files signed with the project's own key.
-      Vault contents are never sent. There are no accounts, no analytics, no
-      crash reporting and no remote assets.
+      INTERNET is used for three things, each off until the person allows it:
+      1. The updater asks GitHub for new versions of PASSNEST and accepts only
+         files signed with the project's own key.
+      2. The breach check in Password health sends the first five characters of
+         a SHA-1 hash to Have I Been Pwned, never a password.
+      3. Local sync connects to paired devices at private addresses of the same
+         network, encrypted from end to end. It works without internet access.
+      There are no accounts, no analytics, no crash reporting and no remote
+      assets.
 
       USE_BIOMETRIC is the only sensitive permission and is required for the
       Android BiometricPrompt used by the optional biometric unlock feature.
@@ -85,5 +90,15 @@
         <receiver
             android:name=".AppUpdates$Result"
             android:exported="false"/>
+        <!-- Gives the camera app one place for the photo of a QR code. -->
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
+        </provider>
     </application>
 </manifest>

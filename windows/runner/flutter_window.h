@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "autofill_pipe_server.h"
+#include "system_bridge.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -32,6 +33,9 @@ class FlutterWindow : public Win32Window {
 
   // Local-only Named Pipe server for the PASSNEST browser extension.
   std::unique_ptr<AutofillPipeServer> autofill_pipe_server_;
+
+  // Auto-type, screenshots, the clipboard and the lock of Windows.
+  std::unique_ptr<SystemBridge> system_bridge_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
