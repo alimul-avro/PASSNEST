@@ -14,17 +14,74 @@ class VaultDocument {
     required this.updatedAt,
     required this.records,
     required this.categories,
+    List<VaultRecord>? trash,
+    Map<String, DateTime>? deleted,
+    this.recycleBinId,
+    this.recycleBinEnabled = true,
+    this.historyLimit = 10,
+    this.name = '',
+    this.extra,
     this.schemaVersion = currentSchemaVersion,
-  });
+  })  : trash = trash ?? <VaultRecord>[],
+        deleted = deleted ?? <String, DateTime>{};
 
-  static const int currentSchemaVersion = 1;
+  /// Version 2 added the recycle bin, item history, files and expiry dates.
+  static const int currentSchemaVersion = 2;
 
   final String vaultId;
   final DateTime createdAt;
   DateTime updatedAt;
   final List<VaultRecord> records;
   final List<VaultCategory> categories;
+
+  /// Items in the recycle bin. They take no part in search or autofill.
+  final List<VaultRecord> trash;
+
+  /// Ids of items and categories that were deleted for good, and when. Sync
+  /// needs them, so that another device doesn't bring the items back.
+  final Map<String, DateTime> deleted;
+
+  /// The category that is the recycle bin in a KDBX database.
+  String? recycleBinId;
+  final bool recycleBinEnabled;
+
+  /// How many earlier versions an item keeps.
+  final int historyLimit;
+  String name;
+
+  /// KDBX settings that PASSNEST doesn't use, kept unchanged.
+  final String? extra;
   final int schemaVersion;
+
+  /// Whether [id] is the recycle bin or a category inside it.
+  bool isInRecycleBin(String? id) {
+    var at = id;
+    for (var i = 0; at != null && i < 64; i++) {
+      if (at == recycleBinId) {
+        return true;
+      }
+      at = categoryById(at)?.parentId;
+    }
+    return false;
+  }
+
+  /// The categories to show: all but the recycle bin.
+  List<VaultCategory> get visibleCategories => recycleBinId == null
+      ? categories
+      : categories
+          .where((category) => !isInRecycleBin(category.id))
+          .toList(growable: false);
+
+  /// The full path of a category, such as "Work / Servers".
+  String categoryPath(String? id) {
+    final parts = <String>[];
+    var at = categoryById(id);
+    for (var i = 0; at != null && i < 64; i++) {
+      parts.insert(0, at.name);
+      at = categoryById(at.parentId);
+    }
+    return parts.join(' / ');
+  }
 
   factory VaultDocument.empty() {
     final now = DateTime.now().toUtc();
@@ -61,7 +118,8 @@ class VaultDocument {
   }
 
   Map<String, String> get categoryNames => <String, String>{
-        for (final category in categories) category.id: category.name,
+        for (final category in categories)
+          category.id: categoryPath(category.id),
       };
 
   /// All tags in use, sorted and de-duplicated (case-insensitive).
@@ -149,7 +207,7 @@ class VaultDocument {
         byType: <RecordType, int>{
           for (final type in RecordType.values) type: countForType(type),
         },
-        categories: categories.length,
+        categories: visibleCategories.length,
         tags: allTags.length,
         duplicates: duplicateCount,
         weakSecrets: weakSecretCount,
@@ -164,6 +222,13 @@ class VaultDocument {
       updatedAt: DateTime.now().toUtc(),
       records: records ?? List<VaultRecord>.from(this.records),
       categories: categories ?? List<VaultCategory>.from(this.categories),
+      trash: List<VaultRecord>.from(trash),
+      deleted: Map<String, DateTime>.from(deleted),
+      recycleBinId: recycleBinId,
+      recycleBinEnabled: recycleBinEnabled,
+      historyLimit: historyLimit,
+      name: name,
+      extra: extra,
       schemaVersion: schemaVersion,
     );
   }
@@ -178,6 +243,19 @@ class VaultDocument {
             .toList(growable: false),
         'records':
             records.map((record) => record.toJson()).toList(growable: false),
+        if (trash.isNotEmpty)
+          'trash':
+              trash.map((record) => record.toJson()).toList(growable: false),
+        if (deleted.isNotEmpty)
+          'deleted': <String, Object?>{
+            for (final entry in deleted.entries)
+              entry.key: entry.value.toIso8601String(),
+          },
+        if (recycleBinId != null) 'recycleBinId': recycleBinId,
+        if (!recycleBinEnabled) 'recycleBinEnabled': false,
+        if (historyLimit != 10) 'historyLimit': historyLimit,
+        if (name.isNotEmpty) 'name': name,
+        if (extra != null) 'extra': extra,
       };
 
   /// Parses a decrypted payload, applying migrations when required.
@@ -225,6 +303,25 @@ class VaultDocument {
       updatedAt: updatedAt,
       records: records,
       categories: categories,
+      trash: raw['trash'] is List
+          ? (raw['trash'] as List)
+              .map(VaultRecord.fromJson)
+              .toList(growable: true)
+          : null,
+      deleted: raw['deleted'] is Map
+          ? <String, DateTime>{
+              for (final entry in (raw['deleted'] as Map).entries)
+                if (DateTime.tryParse('${entry.value}') != null)
+                  '${entry.key}': DateTime.parse('${entry.value}').toUtc(),
+            }
+          : null,
+      recycleBinId:
+          raw['recycleBinId'] is String ? raw['recycleBinId'] as String : null,
+      recycleBinEnabled: raw['recycleBinEnabled'] != false,
+      historyLimit:
+          raw['historyLimit'] is int ? raw['historyLimit'] as int : 10,
+      name: raw['name'] is String ? raw['name'] as String : '',
+      extra: raw['extra'] is String ? raw['extra'] as String : null,
       schemaVersion: version,
     );
   }

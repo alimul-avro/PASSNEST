@@ -236,6 +236,7 @@ class _RecordFormPageState extends State<RecordFormPage> {
       case FieldKind.secret:
       case FieldKind.multiline:
       case FieldKind.codes:
+      case FieldKind.otp:
         return null;
     }
   }

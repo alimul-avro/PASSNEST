@@ -46,6 +46,14 @@ KdfParameters lowCostParameters({int iterations = 1, Uint8List? salt}) {
 /// replaced, because no keystore exists inside a Dart test process.
 class FakeSecureKeyStore extends SecureKeyStore {
   Uint8List? stored;
+  final Map<String, String> secrets = <String, String>{};
+
+  @override
+  Future<String?> readSecret(String name) async => secrets[name];
+
+  @override
+  Future<void> writeSecret(String name, String? value) async =>
+      value == null ? secrets.remove(name) : secrets[name] = value;
 
   @override
   Future<bool> hasDeviceKey() async => stored != null;

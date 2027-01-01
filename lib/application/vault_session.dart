@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/errors/app_exception.dart';
@@ -14,6 +15,10 @@ import '../data/encrypted_vault_file.dart';
 import '../data/secure_key_store.dart';
 import '../data/vault_storage.dart';
 import '../domain/models/vault_document.dart';
+import '../kdbx/kdbx_database.dart';
+import '../kdbx/kdbx_file.dart';
+import '../kdbx/key_file.dart';
+import '../sync/vault_merge.dart';
 import 'auth_service.dart';
 
 enum VaultState {
@@ -45,7 +50,7 @@ class VaultSession extends ChangeNotifier {
         _secureKeyStore = secureKeyStore,
         _clock = clock ?? DateTime.now;
 
-  final VaultStorage _storage;
+  VaultStorage _storage;
   final VaultCryptoEngine _cryptoEngine;
   final AuthService _authService;
   final SecureKeyStore _secureKeyStore;
@@ -55,6 +60,14 @@ class VaultSession extends ChangeNotifier {
   VaultDocument? _document;
   SecretBytes? _dataKey;
   EncryptedVaultFile? _file;
+
+  // For KDBX databases. [_dataKey] is then the combined key of the password
+  // and the key file, and [_transformedKey] is the result of the slow key
+  // derivation.
+  KdbxSettings? _kdbx;
+  SecretBytes? _transformedKey;
+  SecretBytes? _keyFileKey;
+  String? _fileDigest;
   DateTime? _lastActivity;
   bool _recoveredFromBackup = false;
   bool _busy = false;
@@ -73,6 +86,27 @@ class VaultSession extends ChangeNotifier {
   int get failedAttempts => _authService.failedAttempts;
 
   String get vaultPathLabel => _storage.vaultFile.path;
+  VaultStorage get storage => _storage;
+  SecureKeyStore get secureKeyStore => _secureKeyStore;
+
+  /// Whether the open vault is a KDBX database.
+  bool get isKdbx => _kdbx != null;
+  KdbxSettings? get kdbxSettings => _kdbx;
+  bool get usesKeyFile => _keyFileKey != null;
+
+  String get kdfLabel =>
+      _kdbx?.kdf.label ?? _file?.kdf.summaryLabel ?? 'Vault locked';
+  String get cipherLabel => _kdbx == null
+      ? 'AES-256-GCM · 96-bit nonce · 128-bit tag'
+      : '${_kdbx!.cipher.label} · HMAC-SHA-256';
+
+  /// Locks, and continues with the database at [storage].
+  Future<void> selectStorage(VaultStorage storage, {String scope = ''}) async {
+    lock();
+    _storage = storage;
+    _secureKeyStore.scope = scope;
+    await initialize();
+  }
 
   VaultDocument requireDocument() {
     final document = _document;
@@ -165,19 +199,187 @@ class VaultSession extends ChangeNotifier {
     }
   }
 
+  /// Creates a KDBX database, which KeePassXC and other apps can also open.
+  ///
+  /// [document] fills it with existing contents. Fails if the file exists,
+  /// unless [replace] is set.
+  Future<void> createDatabase({
+    required String passphrase,
+    Uint8List? keyFileKey,
+    VaultDocument? document,
+    KdbxCipher cipher = KdbxCipher.aes256,
+    KdbxKdf? kdf,
+    bool replace = false,
+  }) async {
+    if (!replace && await _storage.hasAnyVaultFile()) {
+      throw const ValidationException(
+          'A vault already exists at this place. Unlock it instead.');
+    }
+    final assessment = _authService.assess(passphrase);
+    if (!assessment.isValid && (keyFileKey == null || passphrase.isNotEmpty)) {
+      throw ValidationException(assessment.blockingError!);
+    }
+    _setBusy(true);
+    try {
+      final contents = document ?? VaultDocument.empty();
+      if (contents.trash.isNotEmpty) {
+        VaultMerge.ensureRecycleBin(contents);
+      }
+      final settings = KdbxSettings(
+          kdf: kdf ?? await KdbxDatabase.tunedKdf(), cipher: cipher);
+      final composite =
+          KeyFile.compositeKey(password: passphrase, keyFileKey: keyFileKey);
+      final transformed = await KdbxDatabase.transform(settings.kdf, composite);
+      final bytes = await KdbxDatabase.save(contents, settings, transformed);
+      await _storage.writeBytes(bytes);
+      _installKdbx(
+        bytes: bytes,
+        opened: OpenedKdbx(
+            document: contents,
+            settings: settings,
+            transformedKey: transformed),
+        composite: composite,
+        keyFileKey: keyFileKey,
+      );
+      SafeLogger.debugEvent('vault_created');
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  void _installKdbx({
+    required Uint8List bytes,
+    required OpenedKdbx opened,
+    required Uint8List composite,
+    Uint8List? keyFileKey,
+  }) {
+    _file = null;
+    _kdbx = opened.settings;
+    _transformedKey?.destroy();
+    _transformedKey = SecretBytes(opened.transformedKey);
+    _keyFileKey?.destroy();
+    _keyFileKey =
+        keyFileKey == null ? null : SecretBytes(Uint8List.fromList(keyFileKey));
+    _fileDigest = '${sha256.convert(bytes)}';
+    _document = opened.document;
+    _dataKey?.destroy();
+    _dataKey = SecretBytes(composite);
+    _state = VaultState.unlocked;
+    _lastActivity = _clock();
+    notifyListeners();
+  }
+
+  /// Takes over what another app or a cloud drive changed in the file.
+  /// Returns how many items changed here.
+  Future<int> mergeFromFile() async {
+    final settings = _kdbx;
+    if (settings == null || !isUnlocked) {
+      return 0;
+    }
+    final bytes = (await _storage.loadCandidates()).firstOrNull?.bytes;
+    if (bytes == null || '${sha256.convert(bytes)}' == _fileDigest) {
+      return 0;
+    }
+    final composite = requireDataKey().bytes;
+    final OpenedKdbx other;
+    try {
+      other = await KdbxDatabase.open(bytes, Uint8List.fromList(composite));
+    } on InvalidPassphraseException {
+      throw const StorageException(
+          'Another app changed the password of this database. Lock PASSNEST '
+          'and unlock with the new password. Your last change is not saved.');
+    }
+    final document = _document;
+    if (document == null) {
+      return 0;
+    }
+    final changes = VaultMerge(document).mergeAll(other.document);
+    _kdbx = other.settings;
+    _transformedKey?.destroy();
+    _transformedKey = SecretBytes(other.transformedKey);
+    _fileDigest = '${sha256.convert(bytes)}';
+    if (changes > 0) {
+      notifyListeners();
+    }
+    return changes;
+  }
+
+  Future<void> _persistKdbx() async {
+    await mergeFromFile();
+    final document = requireDocument();
+    document.updatedAt = _clock().toUtc();
+    final bytes = await KdbxDatabase.save(
+        document, _kdbx!, Uint8List.fromList(_transformedKey!.bytes));
+    await _storage.writeBytes(bytes);
+    _fileDigest = '${sha256.convert(bytes)}';
+    _kdbx = _kdbx?.copyWith(major: 4);
+  }
+
+  /// Changes the password, the key file or the encryption of a KDBX database.
+  /// [keyFileKey] is the key file to use from now on, if any.
+  Future<void> changeKdbxKey({
+    required String currentPassphrase,
+    required String newPassphrase,
+    required Uint8List? keyFileKey,
+    KdbxCipher? cipher,
+    KdbxKdf? kdf,
+  }) async {
+    final assessment = _authService.assess(newPassphrase);
+    if (!assessment.isValid &&
+        (keyFileKey == null || newPassphrase.isNotEmpty)) {
+      throw ValidationException(assessment.blockingError!);
+    }
+    if (!await verifyPassphrase(currentPassphrase)) {
+      await _authService.recordFailure();
+      throw const InvalidPassphraseException(
+          'The current master passphrase is not correct.');
+    }
+    _setBusy(true);
+    try {
+      await mergeFromFile();
+      final settings = _kdbx!.copyWith(
+          cipher: cipher, kdf: kdf ?? _kdbx!.kdf.withNewSalt(), major: 4);
+      final composite =
+          KeyFile.compositeKey(password: newPassphrase, keyFileKey: keyFileKey);
+      final transformed = await KdbxDatabase.transform(settings.kdf, composite);
+      final document = requireDocument();
+      final bytes = await KdbxDatabase.save(document, settings, transformed);
+      await _storage.writeBytes(bytes);
+      if (await _secureKeyStore.hasDeviceKey()) {
+        await _secureKeyStore.writeDeviceKey(composite);
+      }
+      _installKdbx(
+        bytes: bytes,
+        opened: OpenedKdbx(
+            document: document,
+            settings: settings,
+            transformedKey: transformed),
+        composite: composite,
+        keyFileKey: keyFileKey,
+      );
+      await _authService.recordSuccess();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// The open vault as the bytes of a KDBX file with the same key.
+  Future<Uint8List> exportKdbx() => KdbxDatabase.save(
+      requireDocument(), _kdbx!, Uint8List.fromList(_transformedKey!.bytes));
+
   /// Unlocks with the master passphrase.
   ///
   /// The `.bak` file is only consulted after the primary file fails to parse,
   /// never as a way to bypass authentication. A recovered backup is written
   /// back as the primary vault so the next launch starts healthy.
-  Future<void> unlock(String passphrase) async {
-    if (passphrase.isEmpty) {
+  Future<void> unlock(String passphrase, {Uint8List? keyFileKey}) async {
+    if (passphrase.isEmpty && keyFileKey == null) {
       throw const InvalidPassphraseException('Enter your master passphrase.');
     }
     await _authService.enforceThrottle();
     _setBusy(true);
     try {
-      await _openWithPassphrase(passphrase);
+      await _openWithPassphrase(passphrase, keyFileKey);
       await _authService.recordSuccess();
       _state = VaultState.unlocked;
     } on InvalidPassphraseException {
@@ -190,7 +392,8 @@ class VaultSession extends ChangeNotifier {
     }
   }
 
-  Future<EncryptedVaultFile> _openWithPassphrase(String passphrase) async {
+  Future<void> _openWithPassphrase(
+      String passphrase, Uint8List? keyFileKey) async {
     _recoveredFromBackup = false;
     final candidates = await _storage.loadCandidates();
     if (candidates.isEmpty) {
@@ -203,6 +406,18 @@ class VaultSession extends ChangeNotifier {
 
     Object? lastFormatError;
     for (final candidate in candidates) {
+      if (KdbxDatabase.recognizes(candidate.bytes)) {
+        final composite =
+            KeyFile.compositeKey(password: passphrase, keyFileKey: keyFileKey);
+        final opened = await KdbxDatabase.open(candidate.bytes, composite);
+        _installKdbx(
+          bytes: candidate.bytes,
+          opened: opened,
+          composite: composite,
+          keyFileKey: keyFileKey,
+        );
+        return;
+      }
       EncryptedVaultFile file;
       try {
         file = EncryptedVaultFile.parse(candidate.bytes);
@@ -234,7 +449,7 @@ class VaultSession extends ChangeNotifier {
         SafeLogger.debugEvent('vault_recovered_from_backup_copy');
       }
       _installUnlocked(file: file, document: document, dataKey: dataKey);
-      return file;
+      return;
     }
 
     if (lastFormatError != null) {
@@ -256,6 +471,20 @@ class VaultSession extends ChangeNotifier {
     try {
       final candidates = await _storage.loadCandidates();
       for (final candidate in candidates) {
+        if (KdbxDatabase.recognizes(candidate.bytes)) {
+          try {
+            final composite = Uint8List.fromList(deviceKey);
+            _installKdbx(
+              bytes: candidate.bytes,
+              opened: await KdbxDatabase.open(candidate.bytes, composite),
+              composite: composite,
+            );
+            await _authService.recordSuccess();
+            return;
+          } on InvalidPassphraseException {
+            continue;
+          }
+        }
         EncryptedVaultFile file;
         try {
           file = EncryptedVaultFile.parse(candidate.bytes);
@@ -340,6 +569,10 @@ class VaultSession extends ChangeNotifier {
   /// counter. If the write fails, the in-memory document is kept so the user
   /// can retry, and the error is surfaced by the caller.
   Future<void> persist() async {
+    if (_kdbx != null) {
+      requireDataKey();
+      return _persistKdbx();
+    }
     final document = requireDocument();
     final key = requireDataKey();
     final current = _file;
@@ -447,6 +680,17 @@ class VaultSession extends ChangeNotifier {
   Future<bool> verifyPassphrase(String passphrase) async {
     final current = _file;
     final key = requireDataKey();
+    if (_kdbx != null) {
+      // After a biometric unlock it is not known whether a key file is part of
+      // the key, so the key file must be chosen again before changes.
+      if (passphrase.isEmpty && _keyFileKey == null) {
+        return false;
+      }
+      return constantTimeEquals(
+          KeyFile.compositeKey(
+              password: passphrase, keyFileKey: _keyFileKey?.bytes),
+          key.bytes);
+    }
     if (current == null) {
       throw const VaultLockedException();
     }
@@ -477,6 +721,14 @@ class VaultSession extends ChangeNotifier {
     required String currentPassphrase,
     required String newPassphrase,
   }) async {
+    if (_kdbx != null) {
+      return changeKdbxKey(
+        currentPassphrase: currentPassphrase,
+        newPassphrase: newPassphrase,
+        keyFileKey:
+            _keyFileKey == null ? null : Uint8List.fromList(_keyFileKey!.bytes),
+      );
+    }
     final assessment = _authService.assess(newPassphrase);
     if (!assessment.isValid) {
       throw ValidationException(assessment.blockingError!);
@@ -548,6 +800,7 @@ class VaultSession extends ChangeNotifier {
     _dataKey?.destroy();
     _dataKey = null;
     _file = null;
+    _clearKdbx();
     _lastActivity = null;
     _recoveredFromBackup = false;
     if (_state != VaultState.needsSetup && _state != VaultState.initializing) {
@@ -569,11 +822,21 @@ class VaultSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _clearKdbx() {
+    _kdbx = null;
+    _transformedKey?.destroy();
+    _transformedKey = null;
+    _keyFileKey?.destroy();
+    _keyFileKey = null;
+    _fileDigest = null;
+  }
+
   void _installUnlocked({
     required EncryptedVaultFile file,
     required VaultDocument document,
     required Uint8List dataKey,
   }) {
+    _clearKdbx();
     _file = file;
     _document = document;
     _dataKey?.destroy();
@@ -595,6 +858,7 @@ class VaultSession extends ChangeNotifier {
   void dispose() {
     _dataKey?.destroy();
     _dataKey = null;
+    _clearKdbx();
     _document = null;
     super.dispose();
   }

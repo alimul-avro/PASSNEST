@@ -7,7 +7,10 @@ enum FieldKind {
   email,
   phone,
   date,
-  codes;
+  codes,
+
+  /// The setup of a one-time code: an otpauth:// address.
+  otp;
 
   static FieldKind fromName(Object? value) {
     if (value is String) {

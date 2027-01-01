@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
+import 'package:crypto/crypto.dart';
+
 import '../core/errors/app_exception.dart';
 import '../core/security/safe_logger.dart';
 import 'atomic_file_writer.dart';
@@ -16,13 +18,43 @@ import 'atomic_file_writer.dart';
 /// Both locations are private to the application. Nothing is written to a
 /// shared or world-readable location.
 class VaultStorage {
-  VaultStorage({required Directory directory, this.fileName = 'passnest.vault'})
-      : _directory = directory;
+  VaultStorage({
+    required Directory directory,
+    this.fileName = 'passnest.vault',
+    Directory? backupDirectory,
+  })  : _directory = directory,
+        _backups = backupDirectory ??
+            Directory('${directory.path}${Platform.pathSeparator}backups');
+
+  /// A database at any place, such as one that KeePassXC also uses. Its daily
+  /// copies stay in the private folder of [home].
+  VaultStorage.at(String path, {required VaultStorage home})
+      : _directory = File(path).parent,
+        fileName = path.split(RegExp(r'[\\/]')).last,
+        _backups = Directory(<String>[
+          home.directory.path,
+          'backups',
+          sha256
+              .convert(path.toLowerCase().codeUnits)
+              .toString()
+              .substring(0, 16),
+        ].join(Platform.pathSeparator));
 
   static const String defaultFileName = 'passnest.vault';
 
+  /// The name of a new vault in the private folder.
+  static const String newVaultName = 'PASSNEST.kdbx';
+  static const int _backupCount = 7;
+
   final Directory _directory;
+  final Directory _backups;
   final String fileName;
+
+  String get path => vaultFile.path;
+
+  /// KDBX files have one daily copy in the private folder. Files of the older
+  /// format have a `.bak` file next to them.
+  bool get isKdbx => !fileName.endsWith('.vault');
 
   Directory get directory => _directory;
 
@@ -65,7 +97,7 @@ class VaultStorage {
       return true;
     }
     try {
-      return await backupFile.exists();
+      return !isKdbx && await backupFile.exists();
     } catch (_) {
       return false;
     }
@@ -80,7 +112,8 @@ class VaultStorage {
     if (mainBytes != null) {
       candidates.add(VaultFileCandidate(bytes: mainBytes, isBackup: false));
     }
-    final backupBytes = await AtomicFileWriter.readIfExists(backupFile);
+    final backupBytes =
+        isKdbx ? null : await AtomicFileWriter.readIfExists(backupFile);
     if (backupBytes != null) {
       candidates.add(VaultFileCandidate(bytes: backupBytes, isBackup: true));
     }
@@ -89,7 +122,10 @@ class VaultStorage {
 
   Future<void> writeBytes(Uint8List bytes) async {
     try {
-      await AtomicFileWriter.write(vaultFile, bytes);
+      if (isKdbx) {
+        await _keepDailyCopy();
+      }
+      await AtomicFileWriter.write(vaultFile, bytes, keepPrevious: !isKdbx);
     } catch (error) {
       throw StorageException(
         'The vault could not be saved. Check that the disk has free space.',
@@ -98,13 +134,52 @@ class VaultStorage {
     }
   }
 
+  /// Copies the file as it was before the first change of a day.
+  Future<void> _keepDailyCopy() async {
+    try {
+      if (!await vaultFile.exists()) {
+        return;
+      }
+      final day = DateTime.now().toIso8601String().substring(0, 10);
+      final copy =
+          File('${_backups.path}${Platform.pathSeparator}$day $fileName');
+      if (await copy.exists()) {
+        return;
+      }
+      await _backups.create(recursive: true);
+      await vaultFile.copy(copy.path);
+      final all = await dailyCopies();
+      for (final old in all.skip(_backupCount)) {
+        await old.delete();
+      }
+    } catch (_) {
+      // A full disk is reported by the write that follows.
+    }
+  }
+
+  /// Encrypted copies of this file from earlier days, newest first.
+  Future<List<File>> dailyCopies() async {
+    try {
+      final files = <File>[
+        await for (final entry in _backups.list())
+          if (entry is File && entry.path.endsWith(' $fileName')) entry,
+      ];
+      return files..sort((a, b) => b.path.compareTo(a.path));
+    } catch (_) {
+      return <File>[];
+    }
+  }
+
   Future<void> deleteVault() async {
     try {
       if (await vaultFile.exists()) {
         await vaultFile.delete();
       }
-      if (await backupFile.exists()) {
+      if (!isKdbx && await backupFile.exists()) {
         await backupFile.delete();
+      }
+      for (final copy in await dailyCopies()) {
+        await copy.delete();
       }
       await AtomicFileWriter.cleanTemporaryFiles(vaultFile);
       SafeLogger.debugEvent('vault_files_deleted');
