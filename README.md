@@ -52,14 +52,14 @@
 
 Your passwords stay on your device. Nowhere else. **[Take the interactive tour](https://alimul-avro.github.io/projects/passnest/)**
 
-*Pictures: design preview.*
+*Pictures: app screens with sample data.*
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-1-s.webp" width="100%" alt="PASSNEST: Your vault at a glance" /></a>
 <p><strong>Your vault at a glance.</strong> Passwords, notes, IDs, recovery codes, Wi-Fi and licences, all in one place.<br />
-<strong>Vault health.</strong> A score points out weak, reused and old passwords.</p>
+<strong>Vault health.</strong> Weak, reused and duplicate passwords are counted, so you know what to fix first.</p>
 </td>
 <td width="50%" valign="top">
 <a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-2-s.webp" width="100%" alt="PASSNEST: A strong password in one click" /></a>
@@ -69,8 +69,8 @@ Your passwords stay on your device. Nowhere else. **[Take the interactive tour](
 </tr>
 <tr>
 <td width="50%" valign="top">
-<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-3-s.webp" width="100%" alt="PASSNEST: The same design on a phone" /></a>
-<p><strong>The same design on a phone.</strong> The vault is built for Android from the same project.</p>
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-3-s.webp" width="100%" alt="PASSNEST: The same app on a phone" /></a>
+<p><strong>The same app on a phone.</strong> The dashboard and the generator on Android.</p>
 </td>
 <td width="50%"></td>
 </tr>
