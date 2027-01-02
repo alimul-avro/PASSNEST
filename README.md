@@ -59,7 +59,7 @@ Get the newest build from **[GitHub Releases](https://github.com/alimul-avro/PAS
 3. Run `passnest.exe` and create your vault.
 
 - `passnest_nmh.exe` is the native messaging host that connects the browser extension to your local vault.
-- Coming from v1.0.1 or older? Update by hand once. From v1.1.0, updates install themselves if you allow it. See [Internet access and updates](#internet-access-and-updates).
+- Coming from v1.0.1 or older? Update by hand once. From v1.2.0, updates install themselves if you allow it. See [Internet access and updates](#internet-access-and-updates).
 - If Windows SmartScreen shows a warning, choose **More info → Run anyway** only if you trust the download.
 
 > **Important:** There is no passphrase reset. Your master passphrase and your encrypted backups are the only ways back into a vault. Keep both safe.
@@ -67,7 +67,7 @@ Get the newest build from **[GitHub Releases](https://github.com/alimul-avro/PAS
 ### Android
 
 1. Download `PASSNEST-v1.2.0-android.apk` and open it on your phone. Android asks you to allow the install.
-2. Did you install a copy that you built yourself? It has a different signature, so Android can't replace it. Make a backup in PASSNEST, uninstall the old copy, install this one and restore the backup.
+2. Did you install a copy that was built on the owner's PC? This one replaces it and keeps your data. Make a backup in PASSNEST first anyway.
 
 To build it yourself, see [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
 

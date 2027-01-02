@@ -4,6 +4,8 @@ import 'app.dart';
 import 'application/app_services.dart';
 import 'core/errors/app_exception.dart';
 import 'core/platform/background.dart';
+import 'core/platform/system_bridge.dart';
+import 'core/services/app_updater.dart';
 import 'design/theme/app_colors.dart';
 import 'design/theme/app_theme.dart';
 import 'design/brand/passnest_logo.dart';
@@ -22,10 +24,29 @@ Future<void> main(List<String> arguments) async {
   try {
     final services = await AppServices.bootstrap();
     await window;
+    _updateInTray(services);
     runApp(PassNestApp(services: services));
   } catch (error) {
     runApp(BootFailureApp(message: safeErrorMessage(error)));
   }
+}
+
+/// An update also installs by itself while the window is closed and sync goes on
+/// in the tray. It waits until the vault is locked, so that nobody has to
+/// unlock again because of it and no open edit is lost.
+void _updateInTray(AppServices services) {
+  final updater = AppUpdater.instance, system = SystemBridge.instance;
+  Future<void> look() async {
+    if (updater.step == UpdateStep.ready &&
+        !services.session.isUnlocked &&
+        await system.isHidden()) {
+      await updater.installHidden();
+    }
+  }
+
+  updater.addListener(look);
+  services.session.addListener(look);
+  system.onHidden = look;
 }
 
 /// Minimal fallback shown if local storage cannot be opened. It never exposes

@@ -209,6 +209,16 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppEngine.visible = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (AppEngine.window === this) AppEngine.visible = false
+    }
+
     override fun onDestroy() {
         // A newer window may have taken over already.
         val last = AppEngine.window === this

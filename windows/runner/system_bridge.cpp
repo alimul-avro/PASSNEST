@@ -313,6 +313,7 @@ bool SystemBridge::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     UpdateTray(NIM_ADD);
   } else if (message == WM_CLOSE && !tray_.empty() && !quitting_) {
     ::ShowWindow(window_, SW_HIDE);
+    channel_->InvokeMethod("hidden", std::make_unique<Value>());
     return true;
   } else if (message == kTrayMessage) {
     if (LOWORD(lparam) == WM_LBUTTONUP) ShowWindowAgain();
@@ -353,6 +354,8 @@ void SystemBridge::HandleCall(
     const auto* text = std::get_if<std::string>(call.arguments());
     SetTray(text == nullptr ? L"" : Wide(*text));
     result->Success(Value(true));
+  } else if (name == "isHidden") {
+    result->Success(Value(::IsWindowVisible(window_) == FALSE));
   } else if (name == "setStartWithWindows") {
     const auto* on = std::get_if<bool>(call.arguments());
     result->Success(Value(SetStartWithWindows(on != nullptr && *on)));

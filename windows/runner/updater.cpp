@@ -82,8 +82,8 @@ bool Replace(const fs::path& from, const fs::path& to) {
   return ok;
 }
 
-void Start(const fs::path& exe) {
-  std::wstring line = L"\"" + exe.wstring() + L"\"";
+void Start(const fs::path& exe, bool hidden) {
+  std::wstring line = L"\"" + exe.wstring() + L"\"" + (hidden ? L" --hidden" : L"");
   STARTUPINFOW s = {};
   s.cb = sizeof(s);
   PROCESS_INFORMATION p = {};
@@ -149,7 +149,7 @@ bool Run(int argc, const wchar_t* const* argv) {
     Replace(from, to);
   }
   // The new version, or the old one when the update failed.
-  if (restart) Start(exe);
+  if (restart) Start(exe, argc > 4 && std::wcscmp(argv[4], L"--hidden") == 0);
   return true;
 }
 }  // namespace

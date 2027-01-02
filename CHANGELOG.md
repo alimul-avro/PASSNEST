@@ -3,7 +3,7 @@
 All notable changes to PASSNEST. Format loosely follows Keep a Changelog; versions follow the
 project's Stage numbering.
 
-## [1.2.0]
+## [1.2.0] - 2027-01-02
 
 PASSNEST now does the daily work of KeePassXC and SnapLock, and opens the same databases.
 
@@ -29,6 +29,9 @@ PASSNEST now does the daily work of KeePassXC and SnapLock, and opens the same d
 ### Changed
 - Opening PASSNEST while it runs shows the window that is already there.
 - The app no longer says that it has no network code at all. It lists the three functions that use the network and how to turn each off.
+
+- Automatic updates, when you allow them, also install while PASSNEST stays in the background and is locked.
+- The Android app can update a copy that was built on the owner's PC, and keeps its data.
 
 ### Not included
 - SSH agent, hardware keys such as YubiKey, and website icons.

@@ -22,6 +22,8 @@ class SystemBridge {
             onSystemLocked?.call();
           case 'lock':
             onLock?.call();
+          case 'hidden':
+            onHidden?.call();
           case 'autoType':
             final window = _window(call.arguments);
             if (window != null) {
@@ -41,6 +43,13 @@ class SystemBridge {
 
   /// Lock was chosen in the menu of the tray icon.
   void Function()? onLock;
+
+  /// The window was closed, and PASSNEST goes on in the tray.
+  void Function()? onHidden;
+
+  /// Whether PASSNEST runs only in the tray now.
+  Future<bool> isHidden() async =>
+      Platform.isWindows && (await _call<bool>('isHidden') ?? false);
 
   /// The auto-type shortcut was pressed in another window.
   void Function(OtherWindow window)? onAutoType;

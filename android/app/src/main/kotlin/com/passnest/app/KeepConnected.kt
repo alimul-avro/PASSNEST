@@ -38,6 +38,9 @@ object AppEngine {
     /** The window that uses the engine now. */
     var window: Activity? = null
 
+    /** Whether the person sees that window. */
+    var visible = false
+
     fun get(context: Context, inBackground: Boolean = false): FlutterEngine {
         engine?.let { return it }
         val app = context.applicationContext
