@@ -33,6 +33,44 @@
 
 ---
 
+<!-- tour:start (made from the release notes and the tour on alimul-avro.github.io, so edit it there) -->
+## What's new in v1.0.1
+
+- Automatic update detection against GitHub Releases.
+- One-click Windows self-update (`AutoUpdateGate`).
+- Windows build repackaged as `PASSNEST-v1.0.1-win64-portable.zip`.
+
+[Full release notes](https://github.com/alimul-avro/PASSNEST/releases/tag/v1.0.1)
+
+## Guided tour
+
+Your passwords stay on your device. Nowhere else. **[Take the interactive tour](https://alimul-avro.github.io/projects/passnest/)**
+
+*Pictures: design preview.*
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-1-s.webp" width="100%" alt="PASSNEST: Your vault at a glance" /></a>
+<p><strong>Your vault at a glance.</strong> Passwords, notes, IDs, recovery codes, Wi-Fi and licences, all in one place.<br />
+<strong>Vault health.</strong> A score points out weak, reused and old passwords.</p>
+</td>
+<td width="50%" valign="top">
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-2-s.webp" width="100%" alt="PASSNEST: A strong password in one click" /></a>
+<p><strong>A strong password in one click.</strong> The generator shows how strong each password is, with alternatives below it.<br />
+<strong>You set the rules.</strong> Choose the length and characters, and leave out ones that are easy to confuse.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-3-s.webp" width="100%" alt="PASSNEST: The same design on a phone" /></a>
+<p><strong>The same design on a phone.</strong> The vault is built for Android from the same project.</p>
+</td>
+<td width="50%"></td>
+</tr>
+</table>
+<!-- tour:end -->
+
 ## Preview — UI concept mockups
 
 > These images are high-fidelity UI concept previews rendered from PASSNEST's brand system, fonts and real screen copy. They are not screenshots of the packaged app.
