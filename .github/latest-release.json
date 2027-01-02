@@ -1,0 +1,16 @@
+{
+ "tag": "v1.0.1",
+ "day": "2026-12-14T10:06:20Z",
+ "notes": [
+  "Automatic update detection against GitHub Releases.",
+  "One-click Windows self-update (AutoUpdateGate).",
+  "Windows build repackaged as PASSNEST-v1.0.1-win64-portable.zip."
+ ],
+ "files": [
+  {
+   "name": "PASSNEST-v1.0.1-win64-portable.zip",
+   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.0.1/PASSNEST-v1.0.1-win64-portable.zip",
+   "size": 13689506
+  }
+ ]
+}
