@@ -1,0 +1,90 @@
+{
+ "title": "Offline Password Manager",
+ "kind": "App screens with sample data",
+ "app": "SecurityApplication",
+ "os": "Windows, Android",
+ "meet": {
+  "text": "PASSNEST keeps your passwords in encrypted files on your own devices and syncs them directly over your own network.",
+  "points": [
+   ["Opens KeePass files", "Open and save .kdbx databases, or use its own encrypted .passnest file."],
+   ["Easy to move in", "Imports CSV, KeePass XML, Bitwarden, 1Password, Proton Pass and Enpass."],
+   ["In step without a cloud", "Encrypted sync between your PC and phone over your own network."],
+   ["Fills in logins", "A browser extension and Android Autofill, with one-time codes and passkeys."],
+   ["Shows weak spots", "Password health finds weak, reused and duplicate passwords."],
+   ["Updates on your terms", "Signed updates that you control."]
+  ]
+ },
+ "problem": "Most password managers want an account, a subscription and a copy of your vault on their servers.",
+ "answer": "PASSNEST keeps your passwords in encrypted files on your own devices and syncs them directly over your own network.",
+ "steps": [
+  {
+   "image": "tour/1.webp",
+   "focus": [50, 50, 1],
+   "title": "Your vault at a glance",
+   "text": "Passwords, notes, IDs, recovery codes, Wi-Fi and licences, all in one place."
+  },
+  {
+   "image": "tour/1.webp",
+   "focus": [55, 42, 1.6],
+   "title": "Vault health",
+   "text": "Weak, reused and duplicate passwords are counted, so you know what to fix first."
+  },
+  {
+   "image": "tour/2.webp",
+   "focus": [50, 25, 1.6],
+   "title": "A strong password in one click",
+   "text": "The generator shows how strong each password is, with alternatives below it."
+  },
+  {
+   "image": "tour/2.webp",
+   "focus": [50, 65, 1.6],
+   "title": "You set the rules",
+   "text": "Choose the length and characters, and leave out ones that are easy to confuse."
+  },
+  {
+   "image": "tour/3.webp",
+   "focus": [50, 50, 1],
+   "title": "The same app on a phone",
+   "text": "The dashboard and the generator on Android."
+  }
+ ],
+ "features": [
+  "Opens and saves KeePass .kdbx databases, and has its own .passnest file",
+  "Imports CSV, KeePass XML, Bitwarden, 1Password, Proton Pass and Enpass",
+  "Items grouped by website, filtered by group and searched inside it",
+  "Encrypted sync between PC and phone, without a cloud",
+  "Unlock the PC with your phone",
+  "One-time codes and passkeys",
+  "Browser extension and Android Autofill with search",
+  "Password health, and longer waits after wrong passphrases",
+  "Signed updates that you control"
+ ],
+ "flow": [
+  "Master passphrase",
+  "Argon2id",
+  "Vault key",
+  "AES-256-GCM vault"
+ ],
+ "facts": [
+  ["262", "tests passing"],
+  ["2", "database formats"],
+  ["0", "accounts needed"],
+  ["AES-256", "encryption"]
+ ],
+ "stack": [
+  "Flutter",
+  "Dart",
+  "Argon2",
+  "AES-256",
+  "KDBX"
+ ],
+ "install": [
+  "Download the Windows zip or the Android APK from GitHub Releases.",
+  "Extract the whole zip to a folder you like, for example on your D drive.",
+  "Run passnest.exe. No installer or administrator rights are needed.",
+  "On Android, open the APK and allow the install if Android asks.",
+  "Write your master passphrase down somewhere safe. There is no way to reset it.",
+  "If Windows SmartScreen shows a warning, choose More info, then Run anyway, only if you trust the download."
+ ],
+ "limits": "The extension is checked in Edge, not in Firefox. Sync was tried on a real phone; phone unlock, Android passkeys and Autofill were not checked there by me. The security review is my own, not an independent audit."
+}

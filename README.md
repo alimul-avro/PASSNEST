@@ -1,40 +1,47 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/alimul-avro/PASSNEST/main/docs/branding/passnest-logo.png">
-    <img src="https://raw.githubusercontent.com/alimul-avro/PASSNEST/main/docs/branding/passnest-logo.png" width="112" alt="PASSNEST logo">
-  </picture>
-</p>
+<!-- header:start (made from .github/website/card.json, so edit it there) -->
+<p align="center"><a href="https://alimul-avro.github.io/projects/passnest/"><img src=".github/website/banner.png" width="100%" alt="PASSNEST: Your passwords stay on your device. Nowhere else."></a></p>
 
-<h1 align="center">PASSNEST</h1>
+<h1 align="center"><img src="docs/branding/passnest-logo.png" height="44" align="top" alt=""> PASSNEST</h1>
+
+<p align="center"><strong>Your passwords stay on your device. Nowhere else.</strong><br>A password manager for Windows and Android that opens KeePass databases and syncs between your own devices. No account, no cloud.</p>
 
 <p align="center">
-  <strong>Your Passwords. Your Privacy. Your Nest.</strong><br>
-  An offline-first, encrypted password manager for <strong>Windows Desktop</strong> and <strong>Android</strong>, with browser-extension autofill.<br>
-  Opens KeePass <strong>.kdbx</strong> databases, has its own <strong>.passnest</strong> format and syncs directly between your own devices.<br>
-  No account. No cloud. No telemetry.
-</p>
-
-<p align="center">
-  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=latest%20release&color=0E8A7E" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows%20Desktop%20%7C%20Android-0E8A7E?style=flat-square&logo=flutter&logoColor=white" alt="Windows Desktop and Android">
-  <img src="https://img.shields.io/badge/Argon2id%20%2B%20AES--256--GCM-0F1E2E?style=flat-square&logo=letsencrypt&logoColor=white" alt="Argon2id and AES-256-GCM encryption">
-  <img src="https://img.shields.io/badge/Tests-262%20passing-16A34A?style=flat-square" alt="262 tests passing">
-  <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter 3.50">
-  <img src="https://img.shields.io/badge/Offline--first-no%20telemetry-0F1E2E?style=flat-square" alt="Offline-first, no telemetry">
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=version&color=0f8f84" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-0c1722?style=flat-square" alt="Windows">
+  <img src="https://img.shields.io/badge/Android-0c1722?style=flat-square" alt="Android">
+  <img src="https://img.shields.io/badge/Flutter-0c1722?style=flat-square" alt="Flutter">
+  <img src="https://img.shields.io/badge/KDBX-0c1722?style=flat-square" alt="KDBX">
+  <img src="https://img.shields.io/badge/AES--256-0c1722?style=flat-square" alt="AES-256">
 </p>
 
 <p align="center">
-  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0E8A7E?style=for-the-badge&logo=windows11&logoColor=white" alt="Download PASSNEST for Windows"></a>
-  <a href="BROWSER_EXTENSION_GUIDE.md"><img src="https://img.shields.io/badge/Browser%20extension-Setup%20guide-0F1E2E?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Browser extension setup guide"></a>
+  <a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://img.shields.io/badge/Take%20the%20tour-0f8f84?style=for-the-badge" alt="Take the tour"></a>
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0c1722?style=for-the-badge&logo=windows11&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Android-0c1722?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android"></a>
+  <a href="https://github.com/alimul-avro/PASSNEST/blob/main/BROWSER_EXTENSION_GUIDE.md"><img src="https://img.shields.io/badge/Browser%20extension-0c1722?style=for-the-badge" alt="Browser extension"></a>
 </p>
 
-<p align="center">
-  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id &nbsp;·&nbsp; 262 tests passing</sub>
-</p>
+<p align="center"><sub><b>262</b> tests passing &nbsp;·&nbsp; <b>2</b> database formats &nbsp;·&nbsp; <b>0</b> accounts needed &nbsp;·&nbsp; <b>AES-256</b> encryption</sub></p>
+<!-- header:end -->
 
----
+<!-- tour:start (made from .github/website/tour.json and the release notes, so edit it there) -->
+## Meet PASSNEST
 
-<!-- tour:start (made from the release notes and the tour on alimul-avro.github.io, so edit it there) -->
+PASSNEST keeps your passwords in encrypted files on your own devices and syncs them directly over your own network.
+
+<table>
+<tr>
+<td width="33%" valign="top"><strong>Opens KeePass files</strong><br />Open and save .kdbx databases, or use its own encrypted .passnest file.</td>
+<td width="33%" valign="top"><strong>Easy to move in</strong><br />Imports CSV, KeePass XML, Bitwarden, 1Password, Proton Pass and Enpass.</td>
+<td width="33%" valign="top"><strong>In step without a cloud</strong><br />Encrypted sync between your PC and phone over your own network.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><strong>Fills in logins</strong><br />A browser extension and Android Autofill, with one-time codes and passkeys.</td>
+<td width="33%" valign="top"><strong>Shows weak spots</strong><br />Password health finds weak, reused and duplicate passwords.</td>
+<td width="33%" valign="top"><strong>Updates on your terms</strong><br />Signed updates that you control.</td>
+</tr>
+</table>
+
 ## What's new in v1.2.0
 
 - **KeePass databases.** Open, create and edit `.kdbx` files, and keep several side by side.
@@ -50,46 +57,32 @@
 
 ## Guided tour
 
-Your passwords stay on your device. Nowhere else. **[Take the interactive tour](https://alimul-avro.github.io/projects/passnest/)**
+**[Take the interactive tour](https://alimul-avro.github.io/projects/passnest/)**, or see the steps here.
 
 *Pictures: app screens with sample data.*
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-1-s.webp" width="100%" alt="PASSNEST: Your vault at a glance" /></a>
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src=".github/website/tour/1.webp" width="100%" alt="PASSNEST: Your vault at a glance" /></a>
 <p><strong>Your vault at a glance.</strong> Passwords, notes, IDs, recovery codes, Wi-Fi and licences, all in one place.<br />
 <strong>Vault health.</strong> Weak, reused and duplicate passwords are counted, so you know what to fix first.</p>
 </td>
 <td width="50%" valign="top">
-<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-2-s.webp" width="100%" alt="PASSNEST: A strong password in one click" /></a>
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src=".github/website/tour/2.webp" width="100%" alt="PASSNEST: A strong password in one click" /></a>
 <p><strong>A strong password in one click.</strong> The generator shows how strong each password is, with alternatives below it.<br />
 <strong>You set the rules.</strong> Choose the length and characters, and leave out ones that are easy to confuse.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://alimul-avro.github.io/home/img/tour/passnest-3-s.webp" width="100%" alt="PASSNEST: The same app on a phone" /></a>
+<a href="https://alimul-avro.github.io/projects/passnest/"><img src=".github/website/tour/3.webp" width="100%" alt="PASSNEST: The same app on a phone" /></a>
 <p><strong>The same app on a phone.</strong> The dashboard and the generator on Android.</p>
 </td>
 <td width="50%"></td>
 </tr>
 </table>
 <!-- tour:end -->
-
-## Preview — UI concept mockups
-
-> These images are high-fidelity UI concept previews rendered from PASSNEST's brand system, fonts and real screen copy. They are not screenshots of the packaged app.
-
-| Dashboard — Light | Generator — Dark |
-| :---: | :---: |
-| ![PASSNEST dashboard in light mode](docs/screenshots/01-dashboard-light.png) | ![PASSNEST password generator in dark mode](docs/screenshots/02-generator-dark.png) |
-
-<p align="center">
-  <img src="docs/screenshots/03-mobile-preview.png" width="760" alt="PASSNEST onboarding and vault concept preview">
-</p>
-
----
 
 ## Download & install
 
