@@ -3,22 +3,50 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'application/app_services.dart';
 import 'core/errors/app_exception.dart';
+import 'core/platform/background.dart';
+import 'core/platform/system_bridge.dart';
+import 'core/services/app_updater.dart';
 import 'design/theme/app_colors.dart';
 import 'design/theme/app_theme.dart';
 import 'design/brand/passnest_logo.dart';
 
 /// Entry point. Boots the service graph, then hands control to the vault gate.
 ///
-/// No network, analytics, telemetry or remote configuration is initialised
-/// here, because none exists anywhere in the application.
-Future<void> main() async {
+/// There are no analytics, telemetry or remote configuration anywhere in the
+/// application. Updates and local sync start only after the person allows them.
+///
+/// Android starts it with `--background` after a restart of the phone, when
+/// only local sync is needed. Then the screens wait for a window.
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final window =
+      arguments.contains('--background') ? firstWindow() : Future<void>.value();
   try {
     final services = await AppServices.bootstrap();
+    await window;
+    _updateInTray(services);
     runApp(PassNestApp(services: services));
   } catch (error) {
     runApp(BootFailureApp(message: safeErrorMessage(error)));
   }
+}
+
+/// An update also installs by itself while the window is closed and sync goes on
+/// in the tray. It waits until the vault is locked, so that nobody has to
+/// unlock again because of it and no open edit is lost.
+void _updateInTray(AppServices services) {
+  final updater = AppUpdater.instance, system = SystemBridge.instance;
+  Future<void> look() async {
+    if (updater.step == UpdateStep.ready &&
+        !services.session.isUnlocked &&
+        await system.isHidden()) {
+      await updater.installHidden();
+    }
+  }
+
+  updater.addListener(look);
+  services.session.addListener(look);
+  system.onHidden = look;
 }
 
 /// Minimal fallback shown if local storage cannot be opened. It never exposes

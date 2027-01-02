@@ -30,7 +30,11 @@ class VaultQuery {
     this.favoritesOnly = false,
     this.tag,
     this.sort = VaultSort.recentlyUpdated,
+    this.bySite = false,
   });
+
+  /// Whether the list is shown under the names of the websites.
+  final bool bySite;
 
   final String search;
   final Set<RecordType> types;
@@ -55,6 +59,7 @@ class VaultQuery {
     String? tag,
     bool clearTag = false,
     VaultSort? sort,
+    bool? bySite,
   }) {
     return VaultQuery(
       search: search ?? this.search,
@@ -63,17 +68,22 @@ class VaultQuery {
       favoritesOnly: favoritesOnly ?? this.favoritesOnly,
       tag: clearTag ? null : (tag ?? this.tag),
       sort: sort ?? this.sort,
+      bySite: bySite ?? this.bySite,
     );
   }
 
-  bool matches(VaultRecord record, {String categoryName = ''}) {
+  /// [groups] are the chosen group and the groups inside it.
+  bool matches(VaultRecord record,
+      {String categoryName = '', Set<String>? groups}) {
     if (favoritesOnly && !record.favorite) {
       return false;
     }
     if (types.isNotEmpty && !types.contains(record.type)) {
       return false;
     }
-    if (categoryId != null && record.categoryId != categoryId) {
+    if (categoryId != null &&
+        !(groups?.contains(record.categoryId) ??
+            record.categoryId == categoryId)) {
       return false;
     }
     if (tag != null &&
@@ -98,11 +108,13 @@ class VaultQuery {
   List<VaultRecord> apply(
     List<VaultRecord> records, {
     Map<String, String> categoryNames = const <String, String>{},
+    Set<String>? groups,
   }) {
     final filtered = records
         .where((record) => matches(
               record,
               categoryName: categoryNames[record.categoryId] ?? '',
+              groups: groups,
             ))
         .toList(growable: false);
     final sorted = List<VaultRecord>.from(filtered);

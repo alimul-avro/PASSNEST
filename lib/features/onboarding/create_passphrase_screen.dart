@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
@@ -9,12 +11,27 @@ import '../../design/components/pn_foundation.dart';
 import '../../design/components/pn_inputs.dart';
 import '../../design/theme/app_colors.dart';
 import '../../domain/generator/password_strength.dart';
+import '../../domain/models/vault_document.dart';
+import '../../data/file_gateway.dart';
 import '../auth/auth_scaffold.dart';
+import '../databases/key_file_row.dart';
 
 /// Master passphrase creation with confirmation, strength feedback and explicit
 /// acknowledgement that the passphrase cannot be recovered.
 class CreatePassphraseScreen extends StatefulWidget {
-  const CreatePassphraseScreen({super.key});
+  const CreatePassphraseScreen({
+    super.key,
+    this.another = false,
+    this.contents,
+    this.suggestedName = '',
+  });
+
+  /// Items of an imported file, to fill the new database with.
+  final VaultDocument? contents;
+  final String suggestedName;
+
+  /// Whether this device has a database already.
+  final bool another;
 
   @override
   State<CreatePassphraseScreen> createState() => _CreatePassphraseScreenState();
@@ -27,6 +44,23 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
   bool _acknowledged = false;
   bool _busy = false;
   String? _error;
+  late final TextEditingController _nameController =
+      TextEditingController(text: widget.suggestedName);
+  late bool _ownFormat = widget.contents != null;
+  ChosenKeyFile? _keyFile;
+  String? _place;
+
+  Future<void> _choosePlace() async {
+    final name = _nameController.text.trim();
+    final place = await const FileGateway().askPlace(
+      title: 'Where should the database be?',
+      fileName:
+          '${name.isEmpty ? 'PASSNEST' : name}.${_ownFormat ? 'passnest' : 'kdbx'}',
+    );
+    if (place != null && mounted) {
+      setState(() => _place = place);
+    }
+  }
 
   @override
   void initState() {
@@ -43,6 +77,7 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
     _confirmController
       ..removeListener(_onChanged)
       ..dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
@@ -75,7 +110,15 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
       _error = null;
     });
     try {
-      await services.session.createVault(_passphraseController.text);
+      await services.databases.create(
+        passphrase: _passphraseController.text,
+        name: _nameController.text,
+        path: _place,
+        keyFileKey: _ownFormat ? null : _keyFile?.key,
+        keyFilePath: _ownFormat ? null : _keyFile?.path,
+        ownFormat: _ownFormat,
+        document: widget.contents,
+      );
       // The gate swaps to the vault; close any pushed setup routes so the
       // unlock screen can never reappear on top of the unlocked shell.
       if (mounted) {
@@ -107,8 +150,8 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const AuthHeading(
-            eyebrow: 'Step 1 of 1',
+          AuthHeading(
+            eyebrow: widget.another ? 'New database' : 'Step 1 of 1',
             title: 'Create your master passphrase',
             subtitle:
                 'This one passphrase encrypts everything. It is never stored and never '
@@ -124,6 +167,39 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
             icon: Icons.priority_high_rounded,
           ),
           const SizedBox(height: AppSpacing.xl),
+          if (widget.another) ...<Widget>[
+            PnTextField(
+              controller: _nameController,
+              label: 'Name',
+              hint: 'Example: Work',
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          Text('File format', style: Theme.of(context).textTheme.labelMedium),
+          const SizedBox(height: AppSpacing.xs),
+          PnSegmentedControl<bool>(
+            value: _ownFormat,
+            items: const <({bool value, String label, IconData? icon})>[
+              (value: false, label: 'KeePass (.kdbx)', icon: null),
+              (value: true, label: 'PASSNEST (.passnest)', icon: null),
+            ],
+            onChanged: (own) => setState(() {
+              _ownFormat = own;
+              _place = null;
+            }),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _ownFormat
+                ? 'PASSNEST\'s own encrypted file. Key files and new passkeys on '
+                    'Android need the KeePass format.'
+                : 'KeePassXC and other apps can open it too.',
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: colors.textMuted),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           PnTextField(
             controller: _passphraseController,
             label: 'Master passphrase',
@@ -182,6 +258,30 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
             label: 'Not weak by the offline strength estimate',
             optional: true,
           ),
+          const SizedBox(height: AppSpacing.md),
+          KeyFileRow(
+            value: _keyFile,
+            canCreate: true,
+            onChanged: (file) => setState(() => _keyFile = file),
+          ),
+          if (_keyFile != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            const PnNotice(
+              message:
+                  'You need this file and your passphrase to open the database. '
+                  'Keep a copy of it in a safe place.',
+              tone: PnToastKind.warning,
+            ),
+          ],
+          if (Platform.isWindows) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            TextButton.icon(
+              style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+              icon: const Icon(Icons.folder_outlined, size: 16),
+              label: Text(_place ?? 'Choose another place for the file'),
+              onPressed: _choosePlace,
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           PnCheckRow(
             value: _acknowledged,
@@ -204,8 +304,8 @@ class _CreatePassphraseScreenState extends State<CreatePassphraseScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Creating the vault takes a moment on purpose: the key is derived with Argon2id '
-            '(${services.session.kdfParameters?.summaryLabel ?? 'Argon2id · 19 MiB'}).',
+            'Creating the vault takes a moment on purpose: the key is derived '
+            'with Argon2id, which makes guessing expensive.',
             textAlign: TextAlign.center,
             style: Theme.of(context)
                 .textTheme

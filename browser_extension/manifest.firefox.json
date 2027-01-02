@@ -1,18 +1,19 @@
 {
   "manifest_version": 3,
   "name": "PASSNEST Autofill",
-  "version": "0.3.0",
-  "description": "Offline-first credential autofill powered by your local PASSNEST desktop vault.",
+  "version": "1.0.0",
+  "description": "Logins, one-time codes and passkeys from the PASSNEST app on your PC. Nothing leaves your PC.",
   "browser_specific_settings": {
     "gecko": {
       "id": "passnest-autofill@passnest.local",
-      "strict_min_version": "109.0"
+      "strict_min_version": "128.0"
     }
   },
   "permissions": [
     "nativeMessaging",
     "activeTab",
-    "tabs"
+    "tabs",
+    "storage"
   ],
   "icons": {
     "16": "icons/icon16.png",
@@ -37,15 +38,39 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
-        "content.js"
-      ],
+      "matches": ["https://*/*", "http://localhost/*"],
+      "js": ["passkey_page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["ui.js", "passkey_bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["ui.js", "content.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true
     }
-  ]
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Search PASSNEST"
+    },
+    "fill-login": {
+      "suggested_key": { "default": "Alt+Shift+U" },
+      "description": "Fill in the login"
+    },
+    "fill-code": {
+      "suggested_key": { "default": "Alt+Shift+O" },
+      "description": "Fill in the one-time code"
+    },
+    "generate-password": {
+      "suggested_key": { "default": "Alt+Shift+G" },
+      "description": "Fill in a new password"
+    }
+  }
 }

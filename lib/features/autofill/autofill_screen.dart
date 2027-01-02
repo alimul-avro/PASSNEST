@@ -12,6 +12,7 @@ import '../../design/components/pn_foundation.dart';
 import '../../design/components/pn_inputs.dart';
 import '../../design/theme/app_colors.dart';
 import '../../design/theme/app_typography.dart';
+import 'extension_install_dialog.dart';
 
 /// Cross-platform Autofill Setup, Status, Supported Browsers & Troubleshooting.
 class AutofillScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _AutofillScreenState extends State<AutofillScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _initialized = false;
+  late final List<InstalledBrowser> _browsers =
+      _isWindows ? InstalledBrowser.find() : const <InstalledBrowser>[];
 
   bool get _isAndroid => !kIsWeb && Platform.isAndroid;
   bool get _isWindows => !kIsWeb && Platform.isWindows;
@@ -242,7 +245,7 @@ class _AutofillScreenState extends State<AutofillScreen> {
           PnSectionHeader(
             title: 'Autofill status',
             subtitle:
-                'Strictly offline · verified domain matching · never leaks credentials to unrelated sites.',
+                'Logins, one-time codes and passkeys in your browser and apps, only where they belong.',
             trailing: PnBadge(label: statusLabel, color: statusColor),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -293,6 +296,26 @@ class _AutofillScreenState extends State<AutofillScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           if (_isWindows) ...<Widget>[
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: <Widget>[
+                for (final browser in _browsers)
+                  PnButton(
+                    label: 'Install in ${browser.name}',
+                    icon: Icons.extension_outlined,
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            await installExtension(context, browser);
+                            if (mounted) {
+                              await _refreshStatus();
+                            }
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
             PnInfoRow(
               label: 'Local IPC pipe',
               value: _windowsStatus.pipeRunning
@@ -396,11 +419,14 @@ class _AutofillScreenState extends State<AutofillScreen> {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
+            'The buttons above lead through this. By hand:\n'
             '1. Click "Register Native Messaging Host" above (writes per-user HKCU registry keys; no admin rights required).\n'
             '2. Open edge://extensions, chrome://extensions, or brave://extensions and turn on Developer mode.\n'
-            '3. Click "Load unpacked" and choose the browser_extension folder in the PASSNEST repository.\n'
+            '3. Click "Load unpacked" and choose the folder browser_extension next to passnest.exe.\n'
             '4. Pin the PASSNEST extension icon to your toolbar. Keep PASSNEST open and unlocked when autofilling.\n'
-            '5. For Firefox, load browser_extension/manifest.firefox.json via about:debugging or install dist/extension/passnest-extension-firefox.xpi.',
+            '5. Logins, one-time codes, new passwords and passkeys then appear in the fields of websites. '
+            'Shortcuts: Alt+Shift+U fills the login, Alt+Shift+O the code, Alt+Shift+G a new password.\n'
+            '6. For Firefox (128 or newer), use the package passnest-extension-firefox.zip from the release page with about:debugging.',
             style: AppTypography.mono(
               context,
               size: 11.5,
@@ -443,6 +469,30 @@ class _AutofillScreenState extends State<AutofillScreen> {
                 ),
               ],
             ),
+            if (_androidStatus.apiLevel >= 34) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PnButton(
+                  label: 'Use PASSNEST for passkeys',
+                  icon: Icons.key_rounded,
+                  variant: PnButtonVariant.secondary,
+                  onPressed: () async {
+                    final opened = await AppScope.of(context)
+                        .autofill
+                        .android
+                        .openPasskeySettings();
+                    if (!opened && context.mounted) {
+                      showPnToast(
+                          context,
+                          'Open Android Settings → Passwords, passkeys & '
+                          'accounts, and turn on PASSNEST.',
+                          kind: PnToastKind.warning);
+                    }
+                  },
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
           ],
           const PnInfoRow(
@@ -522,7 +572,7 @@ class _AutofillScreenState extends State<AutofillScreen> {
           PnInfoRow(
             label: 'Custom web login forms',
             value:
-                'Click inside the username or password field, open the PASSNEST extension popup, and use "Manual fill".',
+                'Click inside the username or password field, open the PASSNEST extension popup, and use "Fill this field".',
           ),
           PnInfoRow(
             label: 'Desktop app restarted',

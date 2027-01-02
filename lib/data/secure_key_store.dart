@@ -24,7 +24,20 @@ class SecureKeyStore {
               aOptions: AndroidOptions(encryptedSharedPreferences: true),
             );
 
-  static const String _deviceKeyName = 'passnest.deviceVaultKey.v1';
+  static const String _deviceKeyPrefix = 'passnest.deviceVaultKey.v1';
+
+  /// Names the database that is open, so that each one has its own key. Empty
+  /// for the vault that existed before PASSNEST could open several.
+  String scope = '';
+
+  String get _deviceKeyName => '$_deviceKeyPrefix$scope';
+
+  /// Other small secrets of this device, such as the keys of paired devices.
+  Future<String?> readSecret(String name) => _storage.read(key: name);
+
+  Future<void> writeSecret(String name, String? value) => value == null
+      ? _storage.delete(key: name)
+      : _storage.write(key: name, value: value);
 
   final FlutterSecureStorage _storage;
 

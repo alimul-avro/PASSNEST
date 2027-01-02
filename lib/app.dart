@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'application/app_services.dart';
+import 'design/components/pn_feedback.dart';
 import 'design/theme/app_theme.dart';
 import 'features/autofill/android_autofill_auth_screen.dart';
+import 'features/autofill/passkey_dialog.dart';
+import 'features/autotype/auto_type_dialog.dart';
 import 'features/onboarding/onboarding_flow.dart';
 import 'features/shell/home_shell.dart';
+import 'features/sync/phone_unlock_dialog.dart';
 import 'features/unlock/unlock_screen.dart';
 import 'application/vault_session.dart';
 import 'design/brand/passnest_logo.dart';
@@ -31,11 +35,86 @@ class _PassNestAppState extends State<PassNestApp> {
   void initState() {
     super.initState();
     widget.services.session.addListener(_handleSessionState);
+    widget.services.autoType.addListener(_showAutoType);
+    widget.services.autofill.windows.passkeys.addListener(_showPasskey);
+    widget.services.sync.phoneUnlock.addListener(_showPhoneAsk);
+    widget.services.sync.news.addListener(_showNews);
+  }
+
+  /// Tells what another device just changed.
+  void _showNews() {
+    final text = widget.services.sync.news.value;
+    final at = _navigatorKey.currentState?.overlay?.context;
+    if (text != null &&
+        at != null &&
+        at.mounted &&
+        widget.services.session.isUnlocked &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden) {
+      showPnToast(at, text, kind: PnToastKind.success);
+    }
+  }
+
+  bool _phoneAskOpen = false;
+
+  /// On a phone: asks whether a PC may be unlocked.
+  Future<void> _showPhoneAsk() async {
+    final unlock = widget.services.sync.phoneUnlock;
+    if (_phoneAskOpen || unlock.ask == null) {
+      return;
+    }
+    _phoneAskOpen = true;
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _navigatorKey.currentContext;
+    if (at != null && at.mounted && widget.services.session.isUnlocked) {
+      await showPhoneAskDialog(at);
+    }
+    _phoneAskOpen = false;
+  }
+
+  /// Asks about a website that wants to use a passkey.
+  Future<void> _showPasskey() async {
+    final passkeys = widget.services.autofill.windows.passkeys;
+    final request = passkeys.pending;
+    if (request == null) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _navigatorKey.currentContext;
+    if (at != null &&
+        at.mounted &&
+        passkeys.pending == request &&
+        widget.services.session.isUnlocked) {
+      await showPasskeyDialog(at);
+    }
+  }
+
+  bool _autoTypeOpen = false;
+
+  /// Asks what to type into the window where the shortcut was pressed.
+  Future<void> _showAutoType() async {
+    final autoType = widget.services.autoType;
+    if (_autoTypeOpen ||
+        autoType.pending == null ||
+        !widget.services.session.isUnlocked) {
+      return;
+    }
+    _autoTypeOpen = true;
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _navigatorKey.currentContext;
+    if (at != null && at.mounted && widget.services.session.isUnlocked) {
+      await showAutoTypeDialog(at);
+    }
+    _autoTypeOpen = false;
   }
 
   @override
   void dispose() {
     widget.services.session.removeListener(_handleSessionState);
+    widget.services.autoType.removeListener(_showAutoType);
+    widget.services.autofill.windows.passkeys.removeListener(_showPasskey);
+    widget.services.sync.phoneUnlock.removeListener(_showPhoneAsk);
+    widget.services.sync.news.removeListener(_showNews);
     super.dispose();
   }
 
@@ -44,6 +123,7 @@ class _PassNestAppState extends State<PassNestApp> {
   /// visible above the lock screen.
   void _handleSessionState() {
     if (widget.services.session.isUnlocked) {
+      unawaited(_showAutoType());
       return;
     }
     unawaited(widget.services.clipboard.clearNow());

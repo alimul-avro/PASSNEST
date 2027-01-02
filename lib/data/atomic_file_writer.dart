@@ -18,7 +18,10 @@ class AtomicFileWriter {
 
   static const String backupSuffix = '.bak';
 
-  static Future<void> write(File target, List<int> bytes) async {
+  /// With [keepPrevious] false, the new file replaces the old one in a single
+  /// step and no `.bak` file is left next to it.
+  static Future<void> write(File target, List<int> bytes,
+      {bool keepPrevious = true}) async {
     final directory = target.parent;
     if (!await directory.exists()) {
       await directory.create(recursive: true);
@@ -26,6 +29,10 @@ class AtomicFileWriter {
     final temporary = File('${target.path}.tmp-${SecureRandomSource.hex(4)}');
     try {
       await temporary.writeAsBytes(bytes, flush: true);
+      if (!keepPrevious) {
+        await temporary.rename(target.path);
+        return;
+      }
       final backup = File('${target.path}$backupSuffix');
       if (await target.exists()) {
         if (await backup.exists()) {

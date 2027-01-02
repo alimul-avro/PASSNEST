@@ -14,6 +14,9 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $sharedFiles = @(
   'background.js',
   'content.js',
+  'ui.js',
+  'passkey_page.js',
+  'passkey_bridge.js',
   'popup.html',
   'popup.css',
   'popup.js'

@@ -6,6 +6,7 @@ import '../../design/components/pn_foundation.dart';
 import '../../design/theme/app_colors.dart';
 import '../auth/auth_scaffold.dart';
 import '../backup/restore_flow_page.dart';
+import '../databases/open_database.dart';
 import 'create_passphrase_screen.dart';
 
 /// First screen for a device without a vault.
@@ -21,26 +22,29 @@ class WelcomeScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const AuthHeading(
-            eyebrow: 'Offline password manager',
+            eyebrow: 'Private password manager',
             title: 'Your Passwords.\nYour Privacy.\nYour Nest.',
             subtitle:
-                'PASSNEST keeps your passwords, notes and recovery codes in one encrypted vault that stays on this device.',
+                'PASSNEST keeps your passwords, notes and codes in one encrypted KeePass database (.kdbx) on your own devices.',
           ),
           const SizedBox(height: AppSpacing.xxl),
           const AuthFeatureRow(
             icon: Icons.wifi_off_rounded,
             title: 'No account, no cloud',
-            message: 'Nothing is uploaded, synced or measured.',
+            message:
+                'Nothing is uploaded or measured. Internet access is off until you allow it.',
           ),
           const AuthFeatureRow(
             icon: Icons.lock_outline_rounded,
             title: 'Sealed on disk',
-            message: 'Argon2id key derivation with AES-256-GCM encryption.',
+            message:
+                'Argon2id and AES-256 or ChaCha20, readable by KeePassXC too.',
           ),
           const AuthFeatureRow(
-            icon: Icons.desktop_windows_rounded,
-            title: 'Built for Windows and Android',
-            message: 'Encrypted backups move between both platforms.',
+            icon: Icons.sync_lock_rounded,
+            title: 'Syncs without a cloud',
+            message:
+                'Your PC and phone can sync directly over your own network.',
           ),
           const SizedBox(height: AppSpacing.sm),
           PnButton(
@@ -54,6 +58,14 @@ class WelcomeScreen extends StatelessWidget {
                 ),
               );
             },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          PnButton(
+            label: 'Open a KeePass database',
+            variant: PnButtonVariant.secondary,
+            icon: Icons.folder_open_rounded,
+            expand: true,
+            onPressed: () => openDatabaseFile(context),
           ),
           const SizedBox(height: AppSpacing.sm),
           PnButton(

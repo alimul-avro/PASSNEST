@@ -13,6 +13,7 @@ import '../../import/browser_detector.dart';
 import '../../import/csv_format_detector.dart';
 import '../../import/import_models.dart';
 import '../../import/import_service.dart';
+import 'import_file_page.dart';
 import 'import_wizard_page.dart';
 
 enum _ImportTab { browser, csv, history, instructions }
@@ -131,6 +132,8 @@ class _ImportScreenState extends State<ImportScreen> {
                   tone: PnToastKind.warning,
                   icon: Icons.shield_outlined,
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                const ImportFileCard(),
                 const SizedBox(height: AppSpacing.lg),
                 PnSegmentedControl<_ImportTab>(
                   value: _tab,

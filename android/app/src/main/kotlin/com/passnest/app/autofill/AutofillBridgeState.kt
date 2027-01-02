@@ -37,6 +37,8 @@ data class PendingAutofillSession(
     val requestId: String,
     val form: ParsedAutofillForm,
     val preselectedRecordId: String? = null,
+    /** What the person typed, when Android asks to save it. Memory only. */
+    val typed: TypedLogin? = null,
     val createdAtElapsedMs: Long = SystemClock.elapsedRealtime(),
 )
 
@@ -118,6 +120,7 @@ object AutofillBridgeState {
     fun registerPendingSession(
         form: ParsedAutofillForm,
         preselectedRecordId: String? = null,
+        typed: TypedLogin? = null,
     ): String {
         pruneStalePending()
         val id = UUID.randomUUID().toString()
@@ -125,6 +128,7 @@ object AutofillBridgeState {
             requestId = id,
             form = form,
             preselectedRecordId = preselectedRecordId,
+            typed = typed,
         )
         return id
     }

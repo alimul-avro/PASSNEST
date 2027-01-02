@@ -8,6 +8,11 @@
 > `UPDATE_PACKAGES_WITHOUT_USER_ACTION` for it. Android can't limit `INTERNET` to one purpose, so the
 > switch is enforced by the app itself. Updates need a valid Ed25519 signature of the project's own key.
 >
+> **Since v1.2.0 there are two more files with network code.** `lib/core/services/breach_check.dart` asks
+> `api.pwnedpasswords.com` about leaked passwords when you start that check, with Internet access on, and
+> sends only the first five characters of a hash. `lib/sync/lan_transport.dart` connects your own devices
+> when **Local sync** is on, and accepts only private addresses. The same test pins all three.
+>
 > The record below was made for the version before the updater and is kept as it was.
 
 PASSNEST is offline-first. This document records what was actually inspected and executed.

@@ -66,6 +66,8 @@ class AutofillAuthActivity : FlutterFragmentActivity() {
                                 "hasEmailField" to pending.form.emailIds.isNotEmpty(),
                                 "hasPasswordField" to pending.form.passwordIds.isNotEmpty(),
                                 "preselectedRecordId" to pending.preselectedRecordId,
+                                "saveUsername" to pending.typed?.username,
+                                "savePassword" to pending.typed?.password,
                             ),
                         )
                     }

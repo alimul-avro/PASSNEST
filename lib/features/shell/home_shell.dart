@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
@@ -13,12 +15,15 @@ import '../autofill/autofill_screen.dart';
 import '../backup/backup_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../generator/generator_screen.dart';
+import '../health/password_health_page.dart';
 import '../import/import_screen.dart';
 import '../settings/settings_screen.dart';
+import '../sync/local_sync_page.dart';
 import '../vault/categories_pane.dart';
 import '../vault/record_detail_pane.dart';
 import '../vault/record_form_page.dart';
 import '../vault/record_visuals.dart';
+import '../vault/recycle_bin_page.dart';
 import '../vault/vault_list_pane.dart';
 import 'shell_section.dart';
 
@@ -31,7 +36,29 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Another app may have changed the database in the meantime.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _services.session.isUnlocked &&
+        _services.session.isKdbx) {
+      unawaited(_services.vault.mergeFromFile().catchError((Object _) => 0));
+    }
+  }
+
   static const List<ShellSection> _desktopSections = <ShellSection>[
     ShellSection.dashboard,
     ShellSection.vault,
@@ -39,9 +66,12 @@ class _HomeShellState extends State<HomeShell> {
     ShellSection.categories,
     ShellSection.secureNotes,
     ShellSection.generator,
-    ShellSection.importData,
+    ShellSection.health,
     ShellSection.autofill,
+    ShellSection.sync,
+    ShellSection.importData,
     ShellSection.backup,
+    ShellSection.recycleBin,
     ShellSection.settings,
   ];
 
@@ -194,6 +224,25 @@ class _HomeShellState extends State<HomeShell> {
           maxWidth: 920,
           child: AutofillScreen(embedded: true),
         );
+      case ShellSection.health:
+        return PnPageScaffold(
+          title: 'Password health',
+          maxWidth: 860,
+          child:
+              PasswordHealthPage(onOpenRecord: _selectRecord, embedded: true),
+        );
+      case ShellSection.sync:
+        return const PnPageScaffold(
+          title: 'Local sync',
+          maxWidth: 760,
+          child: LocalSyncPage(embedded: true),
+        );
+      case ShellSection.recycleBin:
+        return const PnPageScaffold(
+          title: 'Recycle bin',
+          maxWidth: 760,
+          child: RecycleBinPage(embedded: true),
+        );
       case ShellSection.backup:
         return const PnPageScaffold(
           title: 'Backup & restore',
@@ -228,6 +277,7 @@ class _HomeShellState extends State<HomeShell> {
         (_section == ShellSection.vault ||
             _section == ShellSection.favorites ||
             _section == ShellSection.secureNotes ||
+            _section == ShellSection.health ||
             _section == ShellSection.dashboard);
     return Scaffold(
       backgroundColor: colors.background,
@@ -322,7 +372,7 @@ class _HomeShellState extends State<HomeShell> {
         return VaultListPane(
           title: _query.categoryId == null
               ? 'All items'
-              : (_services.vault.document.categoryName(_query.categoryId)),
+              : (_services.vault.document.categoryPath(_query.categoryId)),
           query: _query,
           onQueryChanged: (query) => setState(() => _query = query),
           onSelect: _selectRecord,
@@ -369,6 +419,12 @@ class _HomeShellState extends State<HomeShell> {
         );
       case ShellSection.generator:
         return const GeneratorScreen();
+      case ShellSection.health:
+        return PasswordHealthPage(onOpenRecord: _selectRecord);
+      case ShellSection.sync:
+        return const LocalSyncPage();
+      case ShellSection.recycleBin:
+        return const RecycleBinPage();
       case ShellSection.importData:
         return const ImportScreen();
       case ShellSection.autofill:
@@ -460,7 +516,7 @@ class _Sidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Text(
-                'Offline password manager',
+                'Private password manager',
                 style: TextStyle(
                   fontSize: 11,
                   color: colors.navMuted,
@@ -563,12 +619,12 @@ class _Sidebar extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
                   Row(
                     children: <Widget>[
-                      Icon(Icons.wifi_off_rounded,
+                      Icon(Icons.shield_outlined,
                           size: 12, color: colors.navMuted),
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
-                          'Data never leaves this device',
+                          'No account · no cloud · no tracking',
                           style: TextStyle(
                             fontSize: 10.5,
                             color: colors.navMuted,

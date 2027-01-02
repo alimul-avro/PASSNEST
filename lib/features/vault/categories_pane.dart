@@ -22,11 +22,12 @@ class CategoriesPane extends StatelessWidget {
   final ValueChanged<String> onOpenCategory;
   final ValueChanged<VaultRecord> onOpenRecord;
 
-  Future<void> _create(BuildContext context) async {
+  Future<void> _create(BuildContext context, [VaultCategory? inside]) async {
     final services = AppScope.of(context);
     final name = await showPnTextPrompt(
       context,
-      title: 'New category',
+      title:
+          inside == null ? 'New category' : 'New category in "${inside.name}"',
       message: 'Group related items, for example Work, Banking or Family.',
       label: 'Category name',
       confirmLabel: 'Create',
@@ -35,7 +36,7 @@ class CategoriesPane extends StatelessWidget {
       return;
     }
     try {
-      await services.vault.addCategory(name);
+      await services.vault.addCategory(name, parentId: inside?.id);
       if (context.mounted) {
         showPnToast(context, 'Category created', kind: PnToastKind.success);
       }
@@ -107,7 +108,12 @@ class CategoriesPane extends StatelessWidget {
     return AnimatedBuilder(
       animation: services.vault,
       builder: (context, _) {
-        final categories = services.vault.document.categories;
+        final document = services.vault.document;
+        final categories = document.visibleCategories.toList()
+          ..sort((a, b) => document
+              .categoryPath(a.id)
+              .toLowerCase()
+              .compareTo(document.categoryPath(b.id).toLowerCase()));
         return ListView(
           padding: padding,
           children: <Widget>[
@@ -180,7 +186,7 @@ class CategoriesPane extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(category.name,
+                            Text(document.categoryPath(category.id),
                                 style: Theme.of(context).textTheme.titleSmall),
                             const SizedBox(height: 2),
                             Text(
@@ -200,13 +206,19 @@ class CategoriesPane extends StatelessWidget {
                               color: colors.border, width: AppBorders.width),
                         ),
                         onSelected: (value) {
-                          if (value == 'rename') {
+                          if (value == 'add') {
+                            _create(context, category);
+                          } else if (value == 'rename') {
                             _rename(context, category);
                           } else if (value == 'delete') {
                             _delete(context, category);
                           }
                         },
                         itemBuilder: (context) => <PopupMenuEntry<String>>[
+                          const PopupMenuItem<String>(
+                            value: 'add',
+                            child: Text('New category inside'),
+                          ),
                           const PopupMenuItem<String>(
                             value: 'rename',
                             child: Text('Rename'),

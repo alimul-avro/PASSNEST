@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 
 import '../core/errors/app_exception.dart';
+import '../core/platform/system_bridge.dart';
 
 /// Abstraction over the platform file dialogs so backup flows can be tested
 /// without showing UI.
@@ -34,13 +35,16 @@ class FilePickerBackupGateway implements BackupFileGateway {
     required Uint8List bytes,
   }) async {
     try {
-      final path = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save encrypted PASSNEST backup',
-        fileName: suggestedFileName,
-        type: FileType.custom,
-        allowedExtensions: <String>[_extension],
-        bytes: bytes,
-      );
+      final path =
+          await OutsideScreen.during(() => FilePicker.platform.saveFile(
+                dialogTitle: 'Save encrypted PASSNEST backup',
+                fileName: suggestedFileName,
+                // Android knows no type for this ending and would refuse it.
+                type: Platform.isAndroid ? FileType.any : FileType.custom,
+                allowedExtensions:
+                    Platform.isAndroid ? null : const <String>[_extension],
+                bytes: bytes,
+              ));
       if (path == null || path.isEmpty) {
         return null;
       }
@@ -61,12 +65,14 @@ class FilePickerBackupGateway implements BackupFileGateway {
   @override
   Future<Uint8List?> pickBackup() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        dialogTitle: 'Open encrypted PASSNEST backup',
-        type: FileType.custom,
-        allowedExtensions: <String>[_extension],
-        withData: true,
-      );
+      final result =
+          await OutsideScreen.during(() => FilePicker.platform.pickFiles(
+                dialogTitle: 'Open encrypted PASSNEST backup',
+                type: Platform.isAndroid ? FileType.any : FileType.custom,
+                allowedExtensions:
+                    Platform.isAndroid ? null : const <String>[_extension],
+                withData: true,
+              ));
       if (result == null || result.files.isEmpty) {
         return null;
       }

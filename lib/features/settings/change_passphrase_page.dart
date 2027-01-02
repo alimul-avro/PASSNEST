@@ -9,13 +9,12 @@ import '../../design/components/pn_foundation.dart';
 import '../../design/components/pn_inputs.dart';
 import '../../design/layout/responsive.dart';
 import '../../design/theme/app_colors.dart';
+import '../../kdbx/kdbx_database.dart';
+import '../../kdbx/kdbx_file.dart';
+import '../databases/key_file_row.dart';
 
-/// Change the master passphrase.
-///
-/// The data key is re-wrapped under a newly derived KEK with a fresh salt; the
-/// vault payload is re-encrypted because the KDF parameters are authenticated.
-/// Biometric enrollment stays valid because the underlying data key does not
-/// change.
+/// Change the master passphrase, and for a KDBX database also the key file and
+/// the encryption. Biometric unlock keeps working with the new key.
 class ChangePassphrasePage extends StatefulWidget {
   const ChangePassphrasePage({super.key});
 
@@ -30,6 +29,10 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
   bool _reveal = false;
   bool _busy = false;
   String? _error;
+  ChosenKeyFile? _currentKeyFile;
+  ChosenKeyFile? _nextKeyFile;
+  KdbxCipher? _cipher;
+  bool _stronger = false;
 
   @override
   void initState() {
@@ -57,7 +60,7 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
 
   bool get _canSave =>
       !_busy &&
-      _current.text.isNotEmpty &&
+      (_current.text.isNotEmpty || _currentKeyFile != null) &&
       Validators.masterPassphrase(_next.text) == null &&
       _confirm.text == _next.text;
 
@@ -71,10 +74,24 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
       _error = null;
     });
     try {
-      await services.session.changeMasterPassphrase(
-        currentPassphrase: _current.text,
-        newPassphrase: _next.text,
-      );
+      if (services.session.isKdbx) {
+        await services.session.changeKdbxKey(
+          currentPassphrase: _current.text,
+          currentKeyFileKey: _currentKeyFile?.key,
+          newPassphrase: _next.text,
+          keyFileKey: _nextKeyFile?.key,
+          cipher: _cipher,
+          kdf: _stronger || services.session.kdbxSettings!.kdf.isWeak
+              ? await KdbxDatabase.tunedKdf()
+              : null,
+        );
+        await services.databases.rememberKeyFile(_nextKeyFile?.path);
+      } else {
+        await services.session.changeMasterPassphrase(
+          currentPassphrase: _current.text,
+          newPassphrase: _next.text,
+        );
+      }
       if (!mounted) {
         return;
       }
@@ -100,6 +117,7 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
     final colors = context.colors;
     final services = AppScope.of(context);
     final assessment = services.authService.assess(_next.text);
+    final kdbx = services.session.kdbxSettings;
 
     return PnPageScaffold(
       title: 'Change master passphrase',
@@ -126,6 +144,12 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
             required: true,
             textInputAction: TextInputAction.next,
           ),
+          if (kdbx != null)
+            KeyFileRow(
+              label: 'Current key file',
+              value: _currentKeyFile,
+              onChanged: (file) => setState(() => _currentKeyFile = file),
+            ),
           const SizedBox(height: AppSpacing.lg),
           PnTextField(
             controller: _next,
@@ -160,6 +184,40 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
             value: _reveal,
             onChanged: (value) => setState(() => _reveal = value),
           ),
+          if (kdbx != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            KeyFileRow(
+              label: 'New key file',
+              value: _nextKeyFile,
+              canCreate: true,
+              onChanged: (file) => setState(() => _nextKeyFile = file),
+            ),
+            if (_nextKeyFile == null)
+              Text(
+                'Without a key file here, only the passphrase opens the '
+                'database from now on.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            PnSelectRow<KdbxCipher>(
+              title: 'Encryption',
+              subtitle: 'All of them are strong. ChaCha20 is fast on phones.',
+              value: _cipher ?? kdbx.cipher,
+              items: <({KdbxCipher value, String label})>[
+                for (final cipher in KdbxCipher.values)
+                  (value: cipher, label: cipher.label),
+              ],
+              onChanged: (value) => setState(() => _cipher = value),
+            ),
+            PnCheckRow(
+              title: 'Adjust the key derivation to this device',
+              subtitle: 'Now: ${kdbx.kdf.label}. This makes it Argon2id with '
+                  'about one second of work for each guess.',
+              value: _stronger || kdbx.kdf.isWeak,
+              onChanged: kdbx.kdf.isWeak
+                  ? null
+                  : (value) => setState(() => _stronger = value),
+            ),
+          ],
           if (_error != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             PnNotice(
@@ -178,8 +236,7 @@ class _ChangePassphrasePageState extends State<ChangePassphrasePage> {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Unlocking after this change takes a moment because the new key is derived with '
-            'Argon2id (${services.session.kdfParameters?.summaryLabel ?? 'Argon2id'}).',
+            'Key derivation now: ${services.session.kdfLabel}.',
             style: Theme.of(context)
                 .textTheme
                 .bodySmall

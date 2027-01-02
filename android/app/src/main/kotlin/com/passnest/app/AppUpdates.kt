@@ -106,7 +106,11 @@ object AppUpdates {
     private fun inUse(context: Context): Boolean {
         val state = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(state)
-        if (state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) return true
+        // Local sync in the background raises the importance, but nobody uses the app then.
+        val syncs = state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        if (AppEngine.visible ||
+            (!syncs && state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE)
+        ) return true
         return context.getSystemService(ActivityManager::class.java).appTasks.any {
             val top = it.taskInfo?.topActivity
             top != null && top.packageName != context.packageName

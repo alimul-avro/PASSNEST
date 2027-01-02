@@ -3,6 +3,42 @@
 All notable changes to PASSNEST. Format loosely follows Keep a Changelog; versions follow the
 project's Stage numbering.
 
+## [1.2.0] - 2027-01-02
+
+PASSNEST now does the daily work of KeePassXC and SnapLock, and opens the same databases.
+
+### Added
+- **KeePass databases.** Open, create and edit `.kdbx` files (KDBX 3.1 and 4, AES-256 or ChaCha20, key files). KeePassXC opens what PASSNEST saves. An old PASSNEST vault can be converted, and several databases can be used side by side.
+- **PASSNEST files.** A database can also be saved in PASSNEST's own encrypted format (`.passnest`). Make a new one, or save a copy of the open database as `.passnest` or `.kdbx`.
+- **Import from other apps**: `.kdbx`, `.passnest`, `.pnvault`, CSV, KeePass XML, and the exports of Bitwarden, 1Password, Proton Pass and Enpass. Add the items to the open database or make a new file from them.
+- **View by website**, filter by group including the groups inside it, and search within a group.
+- **Local sync.** Your PC and phone exchange changes directly over your own network, encrypted from end to end. Off by default, and it works with Internet access off.
+- **Always connected.** With Local sync on, PASSNEST stays in the tray of Windows and keeps a quiet notification on Android. Devices connect by themselves again. Changes travel in the background in both directions, also while PASSNEST is locked: they wait encrypted and show after the unlock. A small message says what arrived.
+- **Unlock the PC with your phone.** The phone keeps a passkey for the PC. You compare a number and allow each unlock with your fingerprint. The phone shows a notification when the PC asks.
+- **One-time codes** (TOTP), also from a QR code.
+- **Passkeys** in the browser on Windows, and for apps and browsers on Android 14 or newer. They are stored the way KeePassXC stores them.
+- **Search in autofill**: find any login from the extension and from Android Autofill, without opening the app. PASSNEST asks before it fills a login into a website that it isn't for.
+- **Install the extension from the app**: PASSNEST finds your browsers, prepares them and shows the remaining steps.
+- **Browser extension 1.0**: offers to save and update logins, fills one-time codes and new passwords, has keyboard shortcuts and ignores clicks that a page tries to trick you into.
+- **Password health**, with an optional check against known leaks. Only the first five characters of a hash are sent, and only with Internet access on.
+- History of each item, recycle bin, attachments, expiry dates, field references and auto-type on Windows.
+- Android Autofill offers to save new logins.
+- Export as CSV with the columns of KeePassXC.
+- Screen capture protection, and locking together with Windows.
+
+### Security
+- Wrong passphrases lead to longer and longer waits: 5 seconds after the third, then 30 seconds, 1, 5 and 15 minutes, and 1 hour. A restart doesn't end the wait.
+
+### Changed
+- Opening PASSNEST while it runs shows the window that is already there.
+- The app no longer says that it has no network code at all. It lists the three functions that use the network and how to turn each off.
+
+- Automatic updates, when you allow them, also install while PASSNEST stays in the background and is locked.
+- The Android app can update a copy that was built on the owner's PC, and keeps its data.
+
+### Not included
+- SSH agent, hardware keys such as YubiKey, and website icons.
+
 ## [1.1.0] - 2027-01-01
 
 ### Added

@@ -31,9 +31,14 @@ bool FlutterWindow::OnCreate() {
   autofill_pipe_server_ = std::make_unique<AutofillPipeServer>(
       GetHandle(), flutter_controller_->engine());
   autofill_pipe_server_->Start();
+  system_bridge_ = std::make_unique<SystemBridge>(
+      GetHandle(), flutter_controller_->engine());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  // Windows starts it with --hidden. The icon in the tray shows the window.
+  const bool hidden = ::wcsstr(::GetCommandLineW(), L" --hidden") != nullptr;
+  if (hidden) system_bridge_->StartHidden();
+  flutter_controller_->engine()->SetNextFrameCallback([this, hidden]() {
+    if (!hidden) this->Show();
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -49,6 +54,7 @@ void FlutterWindow::OnDestroy() {
     autofill_pipe_server_->Stop();
     autofill_pipe_server_ = nullptr;
   }
+  system_bridge_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -60,6 +66,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (system_bridge_ && system_bridge_->HandleMessage(message, wparam, lparam)) {
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
