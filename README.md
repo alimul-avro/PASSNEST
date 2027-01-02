@@ -7,18 +7,18 @@
 
 <p align="center">
   <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=version&color=0f8f84" alt="Latest version"></a>
-  <img src="https://img.shields.io/badge/Windows-0c1722?style=flat-square" alt="Windows">
-  <img src="https://img.shields.io/badge/Android-0c1722?style=flat-square" alt="Android">
-  <img src="https://img.shields.io/badge/Flutter-0c1722?style=flat-square" alt="Flutter">
-  <img src="https://img.shields.io/badge/KDBX-0c1722?style=flat-square" alt="KDBX">
-  <img src="https://img.shields.io/badge/AES--256-0c1722?style=flat-square" alt="AES-256">
+  <img src="https://img.shields.io/badge/Windows-57606a?style=flat-square" alt="Windows">
+  <img src="https://img.shields.io/badge/Android-57606a?style=flat-square" alt="Android">
+  <img src="https://img.shields.io/badge/Flutter-57606a?style=flat-square" alt="Flutter">
+  <img src="https://img.shields.io/badge/KDBX-57606a?style=flat-square" alt="KDBX">
+  <img src="https://img.shields.io/badge/AES--256-57606a?style=flat-square" alt="AES-256">
 </p>
 
 <p align="center">
   <a href="https://alimul-avro.github.io/projects/passnest/"><img src="https://img.shields.io/badge/Take%20the%20tour-0f8f84?style=for-the-badge" alt="Take the tour"></a>
-  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0c1722?style=for-the-badge&logo=windows11&logoColor=white" alt="Download for Windows"></a>
-  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Android-0c1722?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android"></a>
-  <a href="https://github.com/alimul-avro/PASSNEST/blob/main/BROWSER_EXTENSION_GUIDE.md"><img src="https://img.shields.io/badge/Browser%20extension-0c1722?style=for-the-badge" alt="Browser extension"></a>
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0f8f84?style=for-the-badge" alt="Download for Windows"></a>
+  <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Android-0f8f84?style=for-the-badge" alt="Download for Android"></a>
+  <a href="https://github.com/alimul-avro/PASSNEST/blob/main/BROWSER_EXTENSION_GUIDE.md"><img src="https://img.shields.io/badge/Browser%20extension-57606a?style=for-the-badge" alt="Browser extension"></a>
 </p>
 
 <p align="center"><sub><b>262</b> tests passing &nbsp;·&nbsp; <b>2</b> database formats &nbsp;·&nbsp; <b>0</b> accounts needed &nbsp;·&nbsp; <b>AES-256</b> encryption</sub></p>
