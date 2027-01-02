@@ -35,13 +35,18 @@
 ---
 
 <!-- tour:start (made from the release notes and the tour on alimul-avro.github.io, so edit it there) -->
-## What's new in v1.0.1
+## What's new in v1.2.0
 
-- Automatic update detection against GitHub Releases.
-- One-click Windows self-update (`AutoUpdateGate`).
-- Windows build repackaged as `PASSNEST-v1.0.1-win64-portable.zip`.
+- **KeePass databases.** Open, create and edit `.kdbx` files, and keep several side by side.
+- **PASSNEST files.** A database can also be PASSNEST's own encrypted `.passnest` file. Save a copy of any database in either format.
+- **Import from other apps:** CSV, KeePass XML, Bitwarden, 1Password, Proton Pass and Enpass exports, `.kdbx`, `.passnest` and `.pnvault`.
+- **View by website,** filter by group and search within a group.
+- **Local sync** between your PC and phone over your own network, encrypted, with a short message when something arrives. It keeps working while PASSNEST is in the tray or background.
+- **Unlock the PC with your phone.**
+- **One-time codes, passkeys,** history, recycle bin, attachments and a password health check.
+- **Browser extension 1.0** with saving, codes, passkeys and search. Install it from the app.
 
-[Full release notes](https://github.com/alimul-avro/PASSNEST/releases/tag/v1.0.1)
+[Full release notes](https://github.com/alimul-avro/PASSNEST/releases/tag/v1.2.0)
 
 ## Guided tour
 
