@@ -67,6 +67,8 @@ jobs:
           foreach ($file in Get-ChildItem dist/extension -File) {
             Copy-Item $file.FullName "$dist/PASSNEST-v${{ steps.version.outputs.version }}-$($file.Name -replace '^passnest-', '')"
           }
+          # Its files are copied above, and a folder can't be uploaded to a release.
+          Remove-Item "$dist/extension" -Recurse -Force
           $hash = (Get-FileHash "$dist/$zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $zip"
 
