@@ -81,7 +81,8 @@ These are real, current limitations. None of them is a claim that something work
     Chrome, Firefox, Edge, Brave, Samsung Internet, Opera, Vivaldi and DuckDuckGo.
 29. **Browsers install extensions by themselves only from their stores.** Until PASSNEST is there, the last
     steps are done by hand, and Firefox forgets the extension when it closes.
-30. **In the tray, an update installs on Quit.** With a connected device, closing the window keeps PASSNEST
-    running, so "update when you close it" happens when you choose Quit in the tray menu.
+31. **Imports** read only unencrypted exports of other apps, and no KeePass 1 (`.kdb`) files. A `.passnest` file can't
+    have a key file or take new passkeys on Android.
+30. **In the tray, an update waits for the lock.** With a connected device PASSNEST keeps running, so it installs an update once the vault is locked.
 24. **Custom fields, tags and categories are local to a vault** and travel in backups; there is no
     schema migration beyond rejecting newer schemas.

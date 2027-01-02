@@ -44,8 +44,8 @@ class _AndroidPasskeyViewState extends State<AndroidPasskeyView> {
     final asked = widget.request;
     if (asked.isNew && !services.session.isKdbx) {
       // The older format can't merge what another window of the app changes.
-      _error = 'Switch to the KeePass format in the settings of PASSNEST '
-          'first. Then it can save passkeys here.';
+      _error = 'Passkeys can be saved in a KeePass database (.kdbx). Open one, '
+          'or save a .kdbx copy in the settings of PASSNEST.';
       return;
     }
     try {

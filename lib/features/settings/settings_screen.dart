@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../application/app_services.dart';
+import '../import/import_file_page.dart';
 import '../../application/biometric_service.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
@@ -174,24 +175,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (path != null && mounted) {
         showPnToast(context, 'Exported. Delete the file after use.',
             kind: PnToastKind.success);
-      }
-    } catch (error) {
-      if (mounted) {
-        showPnToast(context, safeErrorMessage(error), kind: PnToastKind.error);
-      }
-    }
-  }
-
-  Future<void> _saveCopy() async {
-    final services = AppScope.of(context);
-    try {
-      final path = await const FileGateway().save(
-        title: 'Save a copy of the database',
-        fileName: '${services.databases.current.name}.kdbx',
-        bytes: await services.session.exportKdbx(),
-      );
-      if (path != null && mounted) {
-        showPnToast(context, 'Copy saved', kind: PnToastKind.success);
       }
     } catch (error) {
       if (mounted) {
@@ -513,14 +496,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: 'passnest.backup v1 (.pnvault)',
             ),
             const SizedBox(height: AppSpacing.sm),
-            if (services.session.isKdbx)
-              _ActionRow(
-                icon: Icons.save_alt_rounded,
-                title: 'Save a copy as .kdbx',
-                subtitle: 'Encrypted with the same passphrase and key file.',
-                onTap: _saveCopy,
-              )
-            else
+            _ActionRow(
+              icon: Icons.save_alt_rounded,
+              title: 'Save a copy as .passnest',
+              subtitle: 'PASSNEST\'s own encrypted file.',
+              onTap: () => saveDatabaseCopy(context, ownFormat: true),
+            ),
+            _ActionRow(
+              icon: Icons.save_alt_rounded,
+              title: 'Save a copy as .kdbx',
+              subtitle: 'For KeePassXC and other apps.',
+              onTap: () => saveDatabaseCopy(context, ownFormat: false),
+            ),
+            if (services.session.storage.isLegacy)
               _ActionRow(
                 icon: Icons.swap_horiz_rounded,
                 title: 'Switch to the KeePass format',

@@ -10,6 +10,8 @@ import '../../design/theme/app_colors.dart';
 import '../../design/theme/app_typography.dart';
 import '../../domain/models/record_type.dart';
 import '../../domain/models/vault_record.dart';
+import '../../domain/models/vault_document.dart';
+import '../../domain/vault/site_name.dart';
 import '../../domain/vault/vault_query.dart';
 import 'record_visuals.dart';
 
@@ -47,6 +49,70 @@ class VaultListPane extends StatefulWidget {
 class _VaultListPaneState extends State<VaultListPane> {
   late final TextEditingController _searchController;
 
+  /// The websites whose items are shown.
+  final Set<String> _opened = <String>{};
+
+  /// The records, or with [VaultQuery.bySite] the name of each website, in
+  /// order, followed by its records when it is open.
+  List<Object> _rows(List<VaultRecord> records) {
+    if (!widget.query.bySite) {
+      return records;
+    }
+    final sites = <String, List<VaultRecord>>{};
+    for (final record in records) {
+      (sites[siteName(record)] ??= <VaultRecord>[]).add(record);
+    }
+    final names = sites.keys.toList()
+      ..sort((a, b) => a == noSite
+          ? 1
+          : b == noSite
+              ? -1
+              : a.compareTo(b));
+    // What was searched for is shown without another tap.
+    final all = widget.query.search.trim().isNotEmpty || names.length == 1;
+    return <Object>[
+      for (final name in names) ...<Object>[
+        (name, sites[name]!.length, all || _opened.contains(name)),
+        if (all || _opened.contains(name)) ...sites[name]!,
+      ],
+    ];
+  }
+
+  Widget _groupButton(BuildContext context, VaultDocument document) {
+    final groups = <(String, String)>[];
+    for (final c in document.visibleCategories) {
+      var path = c.name;
+      var parent = document.categoryById(c.parentId);
+      for (var depth = 0; parent != null && depth < 20; depth++) {
+        path = '${parent.name} / $path';
+        parent = document.categoryById(parent.parentId);
+      }
+      groups.add((c.id, path));
+    }
+    groups.sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+    return PopupMenuButton<String>(
+      tooltip: 'Filter by group',
+      onSelected: (id) => _update(id.isEmpty
+          ? widget.query.copyWith(clearCategory: true)
+          : widget.query.copyWith(categoryId: id)),
+      itemBuilder: (_) => <PopupMenuEntry<String>>[
+        const PopupMenuItem<String>(value: '', child: Text('All groups')),
+        for (final (id, path) in groups)
+          PopupMenuItem<String>(value: id, child: Text(path)),
+      ],
+      child: IgnorePointer(
+        child: PnChip(
+          label: widget.query.categoryId == null
+              ? 'Group: all'
+              : 'Group: ${document.categoryName(widget.query.categoryId)}',
+          icon: Icons.folder_outlined,
+          selected: widget.query.categoryId != null,
+          onTap: () {},
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +149,7 @@ class _VaultListPaneState extends State<VaultListPane> {
       builder: (context, _) {
         final records = services.vault.applyQuery(widget.query);
         final total = services.vault.records.length;
+        final rows = _rows(records);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,7 +204,9 @@ class _VaultListPaneState extends State<VaultListPane> {
                       Expanded(
                         child: PnSearchField(
                           controller: _searchController,
-                          hint: 'Search by name, username, tag…',
+                          hint: widget.query.categoryId == null
+                              ? 'Search by name, username, tag…'
+                              : 'Search in this group…',
                           onChanged: (value) =>
                               _update(widget.query.copyWith(search: value)),
                         ),
@@ -147,6 +216,21 @@ class _VaultListPaneState extends State<VaultListPane> {
                         sort: widget.query.sort,
                         onChanged: (sort) =>
                             _update(widget.query.copyWith(sort: sort)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: <Widget>[
+                      _groupButton(context, services.vault.document),
+                      PnChip(
+                        label: 'By website',
+                        icon: Icons.language_rounded,
+                        selected: widget.query.bySite,
+                        onTap: () => _update(widget.query
+                            .copyWith(bySite: !widget.query.bySite)),
                       ),
                     ],
                   ),
@@ -194,21 +278,10 @@ class _VaultListPaneState extends State<VaultListPane> {
                     const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: <Widget>[
-                        if (widget.query.categoryId != null)
-                          PnChip(
-                            label: services.vault.document
-                                .categoryName(widget.query.categoryId),
-                            icon: Icons.folder_outlined,
-                            selected: true,
-                            onRemove: () => _update(
-                                widget.query.copyWith(clearCategory: true)),
-                          ),
-                        if (widget.query.categoryId != null)
-                          const SizedBox(width: AppSpacing.xs),
                         TextButton.icon(
                           onPressed: () {
                             _searchController.clear();
-                            _update(const VaultQuery());
+                            _update(VaultQuery(bySite: widget.query.bySite));
                           },
                           icon: const Icon(Icons.filter_alt_off_outlined,
                               size: 15),
@@ -254,11 +327,29 @@ class _VaultListPaneState extends State<VaultListPane> {
                         padding.right,
                         AppSpacing.xxl,
                       ),
-                      itemCount: records.length,
+                      itemCount: rows.length,
                       separatorBuilder: (_, __) =>
                           const SizedBox(height: AppSpacing.xs),
                       itemBuilder: (context, index) {
-                        final record = records[index];
+                        final row = rows[index];
+                        if (row is (String, int, bool)) {
+                          final (name, count, open) = row;
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(open
+                                ? Icons.expand_more_rounded
+                                : Icons.chevron_right_rounded),
+                            title: Text(name,
+                                style: Theme.of(context).textTheme.titleSmall),
+                            trailing: Text('$count'),
+                            onTap: () => setState(() {
+                              if (!_opened.remove(name)) {
+                                _opened.add(name);
+                              }
+                            }),
+                          );
+                        }
+                        final record = row as VaultRecord;
                         return _RecordRow(
                           record: record,
                           selected: record.id == widget.selectedId,

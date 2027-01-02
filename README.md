@@ -10,7 +10,7 @@
 <p align="center">
   <strong>Your Passwords. Your Privacy. Your Nest.</strong><br>
   An offline-first, encrypted password manager for <strong>Windows Desktop</strong> and <strong>Android</strong>, with browser-extension autofill.<br>
-  Opens KeePass <strong>.kdbx</strong> databases and syncs directly between your own devices.<br>
+  Opens KeePass <strong>.kdbx</strong> databases, has its own <strong>.passnest</strong> format and syncs directly between your own devices.<br>
   No account. No cloud. No telemetry.
 </p>
 
@@ -18,7 +18,7 @@
   <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=latest%20release&color=0E8A7E" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows%20Desktop%20%7C%20Android-0E8A7E?style=flat-square&logo=flutter&logoColor=white" alt="Windows Desktop and Android">
   <img src="https://img.shields.io/badge/Argon2id%20%2B%20AES--256--GCM-0F1E2E?style=flat-square&logo=letsencrypt&logoColor=white" alt="Argon2id and AES-256-GCM encryption">
-  <img src="https://img.shields.io/badge/Tests-251%20passing-16A34A?style=flat-square" alt="251 tests passing">
+  <img src="https://img.shields.io/badge/Tests-262%20passing-16A34A?style=flat-square" alt="262 tests passing">
   <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter 3.50">
   <img src="https://img.shields.io/badge/Offline--first-no%20telemetry-0F1E2E?style=flat-square" alt="Offline-first, no telemetry">
 </p>
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id &nbsp;·&nbsp; 251 tests passing</sub>
+  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id &nbsp;·&nbsp; 262 tests passing</sub>
 </p>
 
 ---
@@ -110,6 +110,13 @@ Choose **Open a database** and select your `.kdbx` file. PASSNEST keeps everythi
 | Unlock the PC with the phone | Yes, see below |
 | SSH agent, YubiKey, website icons | No |
 
+## Files and imports
+
+- A new database is a KeePass file (`.kdbx`) or a PASSNEST file (`.passnest`, Argon2id and AES-256-GCM). **Settings → Vault** saves a copy of the open one in either format.
+- **Import a password file** (Settings → Import passwords) reads `.kdbx`, `.passnest`, `.pnvault`, CSV, KeePass XML, and the unencrypted exports of Bitwarden, 1Password (`.1pux`), Proton Pass and Enpass. Items that are already there are skipped. Delete unencrypted export files afterwards.
+- Key files and saving new passkeys on Android need the `.kdbx` format.
+- The list can be grouped **By website**, filtered by **Group** and searched within the group.
+
 ## Local sync and unlocking by phone
 
 **Local sync** connects your PC and phone directly over your own network. It is off until you turn it on, and it works with Internet access off.
@@ -132,7 +139,7 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 
 ### Highlights
 
-- **Encrypted, built for offline life.** KDBX 4 with Argon2 and AES-256 or ChaCha20, or the older PASSNEST format with AES-256-GCM. The passphrase itself is never stored.
+- **Encrypted, built for offline life.** KDBX 4 with Argon2 and AES-256 or ChaCha20, or the PASSNEST format with AES-256-GCM. The passphrase itself is never stored.
 - **Six record types in one place.** Passwords, secure notes, identification, recovery codes, Wi-Fi and software licenses.
 - **A generator that does the hard part.** Password and passphrase modes with length, character sets, ambiguous-character filtering, excluded and additional characters, strength scoring and entropy feedback.
 - **Bring your passwords with you.** Import from Chrome, Edge, Firefox, Brave or Opera exports, or any CSV. Eleven formats are auto-detected, duplicates can be skipped, kept, updated or confirmed one by one, and imports commit to the encrypted vault in one atomic batch.
@@ -156,17 +163,19 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 
 ## Project status
 
-Current status is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) (Step 4, v0.3.0).
+Older detail is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) (v0.3.0).
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **251 passing, 0 failed** on Flutter 3.50.0 |
+| Automated tests | **262 passing, 0 failed** on Flutter 3.50.0 |
 | KeePassXC | KeePassXC 2.8.0 opened a database saved by PASSNEST and read its one-time code |
-| Two real devices | Local sync and phone unlock: **not tested yet**, only by automated tests |
+| Local sync on a real phone | Both directions, edits, deletes, a conflict and reconnecting passed (Android 16) |
+| Not run on a real phone | Phone unlock, Android passkeys and Android Autofill |
+| Imports from Bitwarden, 1Password, Proton Pass and Enpass | Tested with made-up sample files, not with real exports |
 | Static analysis | 0 errors, 0 warnings |
 | Windows release build | Built `passnest.exe` and `passnest_nmh.exe`; multi-resolution app icon embedded |
-| Browser extension & native messaging | Version 1.0 passed 15 automated checks in Microsoft Edge. Chrome, Brave and Firefox: **not tested** with this version |
-| Android release build | Release APK built (56.4 MB, universal); manifest audit confirmed `PassNestAutofillService`, `BIND_AUTOFILL_SERVICE`, `USE_BIOMETRIC` and, in v1.0, no `INTERNET`. v1.1.0 adds `INTERNET` for the updater. On-device Android Autofill execution: **not tested** |
+| Browser extension & native messaging | Version 1.0 passed 20 automated checks in Microsoft Edge. Chrome, Brave and Firefox: **not tested** with this version |
+| Android release build | Signed release APK; `INTERNET` is used by the updater, the leak check and local sync, each with its own switch |
 | Security review | Source-level review plus executed tests; not an independent audit |
 
 See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [TEST_RESULTS.md](TEST_RESULTS.md) (Step 3 baseline), [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the exact scope.

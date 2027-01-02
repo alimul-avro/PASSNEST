@@ -57,7 +57,13 @@ class VaultStorage {
 
   /// KDBX files have one daily copy in the private folder. Files of the older
   /// format have a `.bak` file next to them.
-  bool get isKdbx => !fileName.endsWith('.vault');
+  bool get isKdbx => !isLegacy && !fileName.toLowerCase().endsWith(ownEnding);
+
+  /// The vault of an older version, which can still be turned into KDBX.
+  bool get isLegacy => fileName.endsWith('.vault');
+
+  /// The files of PASSNEST's own format.
+  static const String ownEnding = '.passnest';
 
   Directory get directory => _directory;
 

@@ -9,6 +9,9 @@ PASSNEST now does the daily work of KeePassXC and SnapLock, and opens the same d
 
 ### Added
 - **KeePass databases.** Open, create and edit `.kdbx` files (KDBX 3.1 and 4, AES-256 or ChaCha20, key files). KeePassXC opens what PASSNEST saves. An old PASSNEST vault can be converted, and several databases can be used side by side.
+- **PASSNEST files.** A database can also be saved in PASSNEST's own encrypted format (`.passnest`). Make a new one, or save a copy of the open database as `.passnest` or `.kdbx`.
+- **Import from other apps**: `.kdbx`, `.passnest`, `.pnvault`, CSV, KeePass XML, and the exports of Bitwarden, 1Password, Proton Pass and Enpass. Add the items to the open database or make a new file from them.
+- **View by website**, filter by group including the groups inside it, and search within a group.
 - **Local sync.** Your PC and phone exchange changes directly over your own network, encrypted from end to end. Off by default, and it works with Internet access off.
 - **Always connected.** With Local sync on, PASSNEST stays in the tray of Windows and keeps a quiet notification on Android. Devices connect by themselves again. Changes travel in the background in both directions, also while PASSNEST is locked: they wait encrypted and show after the unlock. A small message says what arrived.
 - **Unlock the PC with your phone.** The phone keeps a passkey for the PC. You compare a number and allow each unlock with your fingerprint. The phone shows a notification when the PC asks.

@@ -649,15 +649,20 @@ class VaultSession extends ChangeNotifier {
     required String masterPassphrase,
     required VaultDocument document,
     bool replaceExisting = false,
+    VaultStorage? storage,
+    String scope = '',
   }) async {
-    if (_storage.isKdbx) {
+    final target = storage ?? _storage;
+    if (target.isKdbx) {
       return createDatabase(
         passphrase: masterPassphrase,
         document: document,
         replace: replaceExisting,
+        storage: storage,
+        scope: scope,
       );
     }
-    if (!replaceExisting && await _storage.hasAnyVaultFile()) {
+    if (!replaceExisting && await target.hasAnyVaultFile()) {
       throw const AppException(
         AppErrorCode.validation,
         'A vault already exists on this device. Unlock it before restoring.',
@@ -668,15 +673,34 @@ class VaultSession extends ChangeNotifier {
       throw ValidationException(assessment.blockingError!);
     }
     _setBusy(true);
-    final kdf = _cryptoEngine.newVaultKdfParameters();
-    Uint8List? keyEncryptionKey;
     Uint8List? dataKey;
     try {
-      keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
-        passphrase: masterPassphrase,
-        parameters: kdf,
-      );
-      dataKey = _cryptoEngine.generateDataKey();
+      final (file, key) = await _sealNew(masterPassphrase, document);
+      dataKey = key;
+      await target.writeBytes(file.toBytes());
+      if (storage != null) {
+        _storage = storage;
+        _secureKeyStore.scope = scope;
+      }
+      _installUnlocked(file: file, document: document, dataKey: key);
+    } finally {
+      if (dataKey != null && !_isInstalledDataKey(dataKey)) {
+        wipeBytes(dataKey);
+      }
+      _setBusy(false);
+    }
+  }
+
+  /// A new file of PASSNEST's own format, and the key of its contents.
+  Future<(EncryptedVaultFile, Uint8List)> _sealNew(
+      String passphrase, VaultDocument document) async {
+    final kdf = _cryptoEngine.newVaultKdfParameters();
+    final keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+      passphrase: passphrase,
+      parameters: kdf,
+    );
+    try {
+      final dataKey = _cryptoEngine.generateDataKey();
       final wrapped = await _cryptoEngine.wrapDataKey(
         keyEncryptionKey: keyEncryptionKey,
         dataKey: dataKey,
@@ -688,23 +712,72 @@ class VaultSession extends ChangeNotifier {
         kdf: kdf,
         writeCounter: 0,
       );
-      final file = EncryptedVaultFile(
-        schemaVersion: VaultDocument.currentSchemaVersion,
-        writeCounter: 0,
-        kdf: kdf,
-        wrappedKey: wrapped,
-        payload: payload,
+      return (
+        EncryptedVaultFile(
+          schemaVersion: VaultDocument.currentSchemaVersion,
+          writeCounter: 0,
+          kdf: kdf,
+          wrappedKey: wrapped,
+          payload: payload,
+        ),
+        dataKey
       );
-      await _storage.writeBytes(file.toBytes());
-      _installUnlocked(file: file, document: document, dataKey: dataKey);
     } finally {
-      if (keyEncryptionKey != null) {
-        wipeBytes(keyEncryptionKey);
-      }
-      if (dataKey != null && !_isInstalledDataKey(dataKey)) {
-        wipeBytes(dataKey);
-      }
-      _setBusy(false);
+      wipeBytes(keyEncryptionKey);
+    }
+  }
+
+  /// The open vault as a new file with its own passphrase, in either format.
+  Future<Uint8List> exportCopy(
+      {required bool ownFormat,
+      required String passphrase,
+      KdbxKdf? kdf}) async {
+    final assessment = _authService.assess(passphrase);
+    if (!assessment.isValid) {
+      throw ValidationException(assessment.blockingError!);
+    }
+    final document = requireDocument();
+    if (ownFormat) {
+      final (file, key) = await _sealNew(passphrase, document);
+      wipeBytes(key);
+      return file.toBytes();
+    }
+    final settings = KdbxSettings(
+        kdf: kdf ?? await KdbxDatabase.tunedKdf(), cipher: KdbxCipher.aes256);
+    final transformed = await KdbxDatabase.transform(
+        settings.kdf, KeyFile.compositeKey(password: passphrase));
+    return KdbxDatabase.save(document, settings, transformed);
+  }
+
+  /// The contents of a database file other than the open one.
+  Future<VaultDocument> readDatabase(Uint8List bytes, String passphrase,
+      {Uint8List? keyFileKey}) async {
+    if (KdbxDatabase.recognizes(bytes)) {
+      final composite =
+          KeyFile.compositeKey(password: passphrase, keyFileKey: keyFileKey);
+      return (await KdbxDatabase.open(bytes, composite)).document;
+    }
+    final file = EncryptedVaultFile.parse(bytes);
+    final keyEncryptionKey = await _cryptoEngine.deriveKeyEncryptionKey(
+      passphrase: passphrase,
+      parameters: file.kdf,
+    );
+    final Uint8List dataKey;
+    try {
+      dataKey = await _cryptoEngine.unwrapDataKey(
+        keyEncryptionKey: keyEncryptionKey,
+        wrappedKey: file.wrappedKey,
+        associatedData: file.keyWrapAssociatedData,
+      );
+    } on AuthenticationFailedException {
+      throw const InvalidPassphraseException();
+    } finally {
+      wipeBytes(keyEncryptionKey);
+    }
+    try {
+      return await _decryptDocument(document: file, dataKey: dataKey);
+    } finally {
+      wipeBytes(dataKey);
     }
   }
 

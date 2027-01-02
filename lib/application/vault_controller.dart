@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import '../core/utils/id_generator.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -59,8 +62,11 @@ class VaultController extends ChangeNotifier {
     }
   }
 
-  List<VaultRecord> applyQuery(VaultQuery query) =>
-      query.apply(document.records, categoryNames: document.categoryNames);
+  List<VaultRecord> applyQuery(VaultQuery query) => query.apply(
+      document.records,
+      categoryNames: document.categoryNames,
+      groups:
+          query.categoryId == null ? null : _withSubgroups(query.categoryId!));
 
   List<VaultRecord> get recentlyUpdated => document.recentlyUpdated;
 
@@ -309,6 +315,89 @@ class VaultController extends ChangeNotifier {
   /// and updated records) in a single encrypted vault save. If persistence
   /// fails, the in-memory document is rolled back so an interrupted import
   /// never corrupts the vault.
+  /// A group and all the groups inside it.
+  Set<String> _withSubgroups(String id) {
+    final found = <String>{id};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final c in document.categories) {
+        if (found.contains(c.parentId) && found.add(c.id)) {
+          grew = true;
+        }
+      }
+    }
+    return found;
+  }
+
+  /// Takes over the items of another file. Returns how many were new; items
+  /// that are here already, with the same login, are left out.
+  Future<int> addFrom(VaultDocument source) async {
+    String keyOf(VaultRecord r) => jsonEncode(<Object?>[
+          r.type.name,
+          r.title.toLowerCase(),
+          r.notes,
+          for (final f in r.fields) '${f.key}=${f.value}',
+        ]);
+    final previousRecords = List<VaultRecord>.from(document.records);
+    final previousCategories = List<VaultCategory>.from(document.categories);
+    final here = <String>{for (final r in document.records) keyOf(r)};
+    final ids = <String>{
+      for (final r in document.records) r.id,
+      for (final r in document.trash) r.id,
+    };
+    final groups = <String?, String?>{null: null};
+    String? groupFor(String? id, [int depth = 0]) {
+      if (groups.containsKey(id)) {
+        return groups[id];
+      }
+      final from = source.categoryById(id);
+      if (from == null || id == source.recycleBinId || depth > 50) {
+        return null;
+      }
+      final parent = groupFor(from.parentId, depth + 1);
+      final same = document.categories.where((c) =>
+          c.parentId == parent &&
+          c.name.toLowerCase() == from.name.toLowerCase());
+      if (same.isNotEmpty) {
+        return groups[id] = same.first.id;
+      }
+      final added = VaultCategory.create(from.name, parentId: parent);
+      document.categories.add(added);
+      return groups[id] = added.id;
+    }
+
+    try {
+      var count = 0;
+      for (final record in source.records) {
+        if (!here.add(keyOf(record))) {
+          continue;
+        }
+        final group = groupFor(record.categoryId);
+        document.records.add(record.copyWith(
+          id: ids.add(record.id) ? record.id : IdGenerator.newId(),
+          categoryId: group,
+          clearCategory: group == null,
+        ));
+        count++;
+      }
+      if (count > 0) {
+        notifyListeners();
+        await _save();
+      }
+      return count;
+    } catch (_) {
+      document.records
+        ..clear()
+        ..addAll(previousRecords);
+      document.categories
+        ..clear()
+        ..addAll(previousCategories);
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<void> applyImportBatch({
     required List<VaultCategory> categoriesToAdd,
     required List<VaultRecord> recordsToAdd,

@@ -91,7 +91,7 @@ class DashboardScreen extends StatelessWidget {
                 icon: Icons.restore_rounded,
               ),
             ],
-            if (!services.session.isKdbx) ...<Widget>[
+            if (services.session.storage.isLegacy) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
               const ConvertNotice(),
             ],

@@ -10,13 +10,13 @@ import '../../design/components/pn_foundation.dart';
 import '../../design/theme/app_colors.dart';
 import '../onboarding/create_passphrase_screen.dart';
 
-/// Lets the person choose a .kdbx file, and shows its lock screen.
+/// Lets the person choose a database file, and shows its lock screen.
 Future<void> openDatabaseFile(BuildContext context) async {
   final databases = AppScope.of(context).databases;
   try {
     final file = await const FileGateway().pick(
       title: 'Open a database',
-      extensions: const <String>['kdbx'],
+      extensions: const <String>['kdbx', 'passnest'],
     );
     if (file == null) {
       return;

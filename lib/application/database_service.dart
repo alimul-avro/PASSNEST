@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import '../core/errors/app_exception.dart';
 import '../data/preferences_store.dart';
 import '../data/vault_storage.dart';
+import '../domain/models/vault_document.dart';
+import '../import/file_reader.dart';
 import '../kdbx/kdbx_database.dart';
 import '../kdbx/kdbx_file.dart';
 import 'vault_session.dart';
@@ -77,7 +79,7 @@ class DatabaseService extends ChangeNotifier {
 
   /// Names the secrets of this device that belong to one database.
   String _scopeOf(String path) {
-    if (path.endsWith('.vault')) {
+    if (_same(path, _home.path)) {
       return '';
     }
     final hash = '${sha256.convert(utf8.encode(path.toLowerCase()))}';
@@ -158,14 +160,16 @@ class DatabaseService extends ChangeNotifier {
   /// the contents are copied into the private folder first.
   Future<void> openFile(
       {required String name, required Uint8List bytes, String? path}) async {
-    if (!KdbxDatabase.recognizes(bytes)) {
+    final kind = FileReader.kindOf(name, bytes);
+    final own = kind == PasswordFileKind.passnest;
+    if (kind != PasswordFileKind.kdbx && !own) {
       throw const ValidationException(
-          'This is not a KeePass database (.kdbx). Databases from KeePass 1 '
-          '(.kdb) have to be converted with KeePassXC first.');
+          'This file is not a database. Use Import a file in the settings to '
+          'take its items over.');
     }
     var place = path;
     if (place == null) {
-      place = await _freePlace(name);
+      place = await _freePlace(name, own ? VaultStorage.ownEnding : '.kdbx');
       await File(place).parent.create(recursive: true);
       await File(place).writeAsBytes(bytes, flush: true);
     }
@@ -174,9 +178,9 @@ class DatabaseService extends ChangeNotifier {
   }
 
   /// A file name in the private folder that isn't taken.
-  Future<String> _freePlace(String name) async {
+  Future<String> _freePlace(String name, [String ending = '.kdbx']) async {
     var base = name
-        .replaceAll(RegExp(r'\.kdbx$', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\.(kdbx|passnest)$', caseSensitive: false), '')
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), ' ')
         .trim();
     if (base.isEmpty) {
@@ -188,7 +192,7 @@ class DatabaseService extends ChangeNotifier {
     final folder = _private('databases');
     for (var i = 1;; i++) {
       final number = i == 1 ? '' : ' ($i)';
-      final path = '$folder${Platform.pathSeparator}$base$number.kdbx';
+      final path = '$folder${Platform.pathSeparator}$base$number$ending';
       if (!await File(path).exists()) {
         return path;
       }
@@ -204,25 +208,39 @@ class DatabaseService extends ChangeNotifier {
     String? name,
     String? path,
     KdbxCipher cipher = KdbxCipher.aes256,
+    bool ownFormat = false,
+    VaultDocument? document,
   }) async {
+    final ending = ownFormat ? VaultStorage.ownEnding : '.kdbx';
     final standard = _private(VaultStorage.newVaultName);
     final named = name != null && name.trim().isNotEmpty;
     var place = path ?? standard;
-    if (path == null && (named || await File(standard).exists())) {
-      place = await _freePlace(named ? name : 'PASSNEST');
+    if (path == null && (ownFormat || named || await File(standard).exists())) {
+      place = await _freePlace(named ? name : 'PASSNEST', ending);
     }
-    if (!place.toLowerCase().endsWith('.kdbx')) {
-      place = '$place.kdbx';
+    if (!place.toLowerCase().endsWith(ending)) {
+      place = '$place$ending';
     }
     await File(place).parent.create(recursive: true);
-    await _session.createDatabase(
-      passphrase: passphrase,
-      keyFileKey: keyFileKey,
-      cipher: cipher,
-      kdf: await _newKdf(),
-      storage: _storageAt(place),
-      scope: _scopeOf(place),
-    );
+    if (ownFormat) {
+      await _session.createVaultFromRestore(
+        masterPassphrase: passphrase,
+        document: document ?? VaultDocument.empty(),
+        storage: _storageAt(place),
+        scope: _scopeOf(place),
+      );
+      keyFilePath = null;
+    } else {
+      await _session.createDatabase(
+        passphrase: passphrase,
+        keyFileKey: keyFileKey,
+        document: document,
+        cipher: cipher,
+        kdf: await _newKdf(),
+        storage: _storageAt(place),
+        scope: _scopeOf(place),
+      );
+    }
     await _remember(KnownDatabase(path: place, keyFilePath: keyFilePath));
   }
 
