@@ -209,7 +209,7 @@ void main() {
     test('rejects a newer schema version', () {
       expect(
         () => VaultDocument.fromJson(<String, Object?>{
-          'schemaVersion': 2,
+          'schemaVersion': VaultDocument.currentSchemaVersion + 1,
           'vaultId': 'x',
           'createdAt': DateTime.utc(2026).toIso8601String(),
           'updatedAt': DateTime.utc(2026).toIso8601String(),

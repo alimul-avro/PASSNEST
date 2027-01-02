@@ -42,7 +42,7 @@ void main() {
     expect(contents.metadata.recordCount, 2);
     expect(contents.metadata.sourcePlatform, 'windows');
     expect(contents.metadata.formatVersion, 1);
-    expect(contents.metadata.schemaVersion, 1);
+    expect(contents.metadata.schemaVersion, 2);
     expect(contents.metadata.appVersion, '0.2.0');
   });
 

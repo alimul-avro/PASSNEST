@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:passnest/sync/lan_transport.dart';
 
 /// Enforces the network policy and no-placeholder rules at source level.
 void main() {
@@ -52,12 +53,50 @@ void main() {
     }
   });
 
-  // The GitHub updater is the only code that may open a
-  // network connection. Every other file must stay offline, and the test
-  // below pins the endpoint list of the one allowed file.
+  // Only the GitHub updater, the breach check and local sync may open a
+  // network connection. Every other file must stay offline, and the tests
+  // below pin where these may connect to.
   const networkFiles = <String>{
     'lib/core/services/app_updater.dart',
+    'lib/core/services/breach_check.dart',
+    'lib/sync/lan_transport.dart',
   };
+
+  test('the breach check talks to one host, and asks for permission', () {
+    final source =
+        File('lib/core/services/breach_check.dart').readAsStringSync();
+    expect(
+        RegExp(r"Uri\.\w+\('([^']+)'")
+            .allMatches(source)
+            .map((match) => match.group(1)),
+        <String>['api.pwnedpasswords.com']);
+    expect(source.contains('http://'), isFalse);
+    for (final file in libFiles) {
+      if (file.path.endsWith('breach_check.dart')) {
+        continue;
+      }
+      final content = file.readAsStringSync();
+      if (content.contains('BreachCheck(')) {
+        expect(content.contains('online: AppUpdater.instance.online'), isTrue);
+      }
+    }
+  });
+
+  test('local sync accepts addresses of the local network only', () {
+    for (final address in <String>['192.168.1.2', '10.0.0.5', '172.16.9.9']) {
+      expect(LanSync.isLocalAddress(address), isTrue, reason: address);
+    }
+    for (final address in <String>[
+      '8.8.8.8',
+      '172.32.0.1',
+      '192.169.0.1',
+      '11.0.0.1',
+      'example.com',
+      '',
+    ]) {
+      expect(LanSync.isLocalAddress(address), isFalse, reason: address);
+    }
+  });
 
   test('application code contains no network client usage', () {
     const forbidden = <String>[
@@ -70,7 +109,8 @@ void main() {
       'URLSession',
     ];
     for (final file in libFiles) {
-      if (networkFiles.contains(file.path.replaceAll(Platform.pathSeparator, '/'))) {
+      if (networkFiles
+          .contains(file.path.replaceAll(Platform.pathSeparator, '/'))) {
         continue;
       }
       final content = file.readAsStringSync();
@@ -82,8 +122,8 @@ void main() {
   });
 
   test('the release check only talks to GitHub over HTTPS', () {
-    final source = File('lib/core/services/app_updater.dart')
-        .readAsStringSync();
+    final source =
+        File('lib/core/services/app_updater.dart').readAsStringSync();
     expect(source.contains('api.github.com'), isTrue,
         reason: 'the release check must use the GitHub API');
     expect(source.contains("'http://"), isFalse,
@@ -130,7 +170,11 @@ void main() {
   test('no hardcoded private keys or API secrets are present', () {
     for (final file in libFiles) {
       final content = file.readAsStringSync();
-      expect(content.contains('BEGIN PRIVATE KEY'), isFalse);
+      // The label alone is fine: passkeys are stored in that format.
+      expect(
+          RegExp(r'PRIVATE KEY-----(\s|\\n|\\r)*[A-Za-z0-9+/]{16}')
+              .hasMatch(content),
+          isFalse);
       expect(content.contains('BEGIN RSA'), isFalse);
       expect(content.contains('sk_live_'), isFalse);
       expect(content.contains('AIza'), isFalse);

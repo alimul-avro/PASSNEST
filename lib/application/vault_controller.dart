@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import '../core/utils/id_generator.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -8,6 +11,7 @@ import '../domain/models/vault_category.dart';
 import '../domain/models/vault_document.dart';
 import '../domain/models/vault_record.dart';
 import '../domain/vault/vault_query.dart';
+import '../sync/vault_merge.dart';
 import 'vault_session.dart';
 
 /// Mutations and queries over the unlocked vault.
@@ -58,8 +62,11 @@ class VaultController extends ChangeNotifier {
     }
   }
 
-  List<VaultRecord> applyQuery(VaultQuery query) =>
-      query.apply(document.records, categoryNames: document.categoryNames);
+  List<VaultRecord> applyQuery(VaultQuery query) => query.apply(
+      document.records,
+      categoryNames: document.categoryNames,
+      groups:
+          query.categoryId == null ? null : _withSubgroups(query.categoryId!));
 
   List<VaultRecord> get recentlyUpdated => document.recentlyUpdated;
 
@@ -93,19 +100,105 @@ class VaultController extends ChangeNotifier {
       throw const ValidationException(
           'That item no longer exists. It may have been deleted.');
     }
-    document.records[index] = updated;
+    document.records[index] = _nextVersion(document.records[index], updated);
     notifyListeners();
     await _save();
   }
 
+  /// Gives [updated] its date, and keeps what it replaces in its history.
+  VaultRecord _nextVersion(VaultRecord before, VaultRecord updated) {
+    final history = <VaultRecord>[
+      ...before.history,
+      if (VaultMerge.contentOf(before) != VaultMerge.contentOf(updated))
+        before.copyWith(
+            updatedAt: before.updatedAt, history: const <VaultRecord>[]),
+    ];
+    final extra = history.length - document.historyLimit;
+    return updated.copyWith(
+      updatedAt: VaultMerge.nextStamp(before.updatedAt),
+      history: extra > 0 ? history.sublist(extra) : history,
+    );
+  }
+
+  /// Moves an item to the recycle bin, where it can be restored.
   Future<void> deleteRecord(String id) async {
-    final before = document.records.length;
-    document.records.removeWhere((item) => item.id == id);
-    if (document.records.length == before) {
+    final index = document.records.indexWhere((item) => item.id == id);
+    if (index < 0) {
       throw const ValidationException('That item no longer exists.');
+    }
+    final record = document.records.removeAt(index);
+    final now = VaultMerge.nextStamp(record.updatedAt);
+    if (document.recycleBinEnabled) {
+      document.trash.add(record.copyWith(
+        categoryId: VaultMerge.ensureRecycleBin(document),
+        updatedAt: now,
+      ));
+    } else {
+      document.deleted[id] = now;
     }
     notifyListeners();
     await _save();
+  }
+
+  List<VaultRecord> get trash => document.trash;
+
+  Future<void> restoreRecord(String id) async {
+    final index = document.trash.indexWhere((item) => item.id == id);
+    if (index < 0) {
+      throw const ValidationException('That item no longer exists.');
+    }
+    final record = document.trash.removeAt(index);
+    document.records.add(record.copyWith(
+      clearCategory: true,
+      updatedAt: VaultMerge.nextStamp(record.updatedAt),
+    ));
+    notifyListeners();
+    await _save();
+  }
+
+  /// Deletes items in the recycle bin for good: [id], or all of them.
+  Future<void> purgeTrash([String? id]) async {
+    for (final record in document.trash) {
+      if (id == null || record.id == id) {
+        document.deleted[record.id] = VaultMerge.nextStamp(record.updatedAt);
+      }
+    }
+    document.trash.removeWhere((item) => id == null || item.id == id);
+    notifyListeners();
+    await _save();
+  }
+
+  /// Puts an earlier version of an item back. The current one goes into the
+  /// history, so this can be undone as well.
+  Future<void> restoreVersion(String id, VaultRecord version) async {
+    final current = document.recordById(id);
+    if (current == null) {
+      throw const ValidationException('That item no longer exists.');
+    }
+    await updateRecord(version.copyWith(
+      id: id,
+      categoryId: current.categoryId,
+      clearCategory: current.categoryId == null,
+    ));
+  }
+
+  /// Saves what sync changed, and shows it.
+  Future<void> saveImported() async {
+    notifyListeners();
+    await _save();
+  }
+
+  /// Takes over changes that another app made to the open file.
+  Future<int> mergeFromFile() async {
+    final previous = _writeQueue;
+    final completer = Completer<void>();
+    _writeQueue = completer.future;
+    try {
+      await previous;
+      return await _session.mergeFromFile();
+    } finally {
+      completer.complete();
+    }
   }
 
   Future<void> toggleFavorite(String id) async {
@@ -116,13 +209,13 @@ class VaultController extends ChangeNotifier {
     final record = document.records[index];
     document.records[index] = record.copyWith(
       favorite: !record.favorite,
-      updatedAt: DateTime.now().toUtc(),
+      updatedAt: VaultMerge.nextStamp(record.updatedAt),
     );
     notifyListeners();
     await _save();
   }
 
-  Future<VaultCategory> addCategory(String name) async {
+  Future<VaultCategory> addCategory(String name, {String? parentId}) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw const ValidationException('Give the category a name.');
@@ -131,12 +224,13 @@ class VaultController extends ChangeNotifier {
       throw const ValidationException(
           'Keep category names under 40 characters.');
     }
-    final exists = document.categories.any(
-        (category) => category.name.toLowerCase() == trimmed.toLowerCase());
+    final exists = document.visibleCategories.any((category) =>
+        category.parentId == parentId &&
+        category.name.toLowerCase() == trimmed.toLowerCase());
     if (exists) {
       throw ValidationException('A category named "$trimmed" already exists.');
     }
-    final category = VaultCategory.create(trimmed);
+    final category = VaultCategory.create(trimmed, parentId: parentId);
     document.categories.add(category);
     notifyListeners();
     await _save();
@@ -153,15 +247,18 @@ class VaultController extends ChangeNotifier {
     if (index < 0) {
       throw const ValidationException('That category no longer exists.');
     }
-    final clash = document.categories.any((category) =>
+    final clash = document.visibleCategories.any((category) =>
         category.id != id &&
+        category.parentId == document.categories[index].parentId &&
         category.name.toLowerCase() == trimmed.toLowerCase());
     if (clash) {
       throw const ValidationException(
           'A category with that name already exists.');
     }
-    document.categories[index] =
-        document.categories[index].copyWith(name: trimmed);
+    document.categories[index] = document.categories[index].copyWith(
+      name: trimmed,
+      updatedAt: VaultMerge.nextStamp(document.categories[index].updatedAt),
+    );
     notifyListeners();
     await _save();
   }
@@ -169,11 +266,31 @@ class VaultController extends ChangeNotifier {
   /// Deletes a category. Records are kept and simply become uncategorized, so
   /// deleting a category can never delete a password.
   Future<void> deleteCategory(String id) async {
+    final gone = document.categoryById(id);
+    if (gone == null || id == document.recycleBinId) {
+      return;
+    }
     document.categories.removeWhere((category) => category.id == id);
+    document.deleted[id] = VaultMerge.nextStamp(gone.updatedAt);
+    // What was inside moves up one level.
+    for (var i = 0; i < document.categories.length; i++) {
+      final category = document.categories[i];
+      if (category.parentId == id) {
+        document.categories[i] = category.copyWith(
+          parentId: gone.parentId,
+          clearParent: gone.parentId == null,
+          updatedAt: VaultMerge.nextStamp(category.updatedAt),
+        );
+      }
+    }
     for (var i = 0; i < document.records.length; i++) {
       final record = document.records[i];
       if (record.categoryId == id) {
-        document.records[i] = record.copyWith(clearCategory: true);
+        document.records[i] = record.copyWith(
+          categoryId: gone.parentId,
+          clearCategory: gone.parentId == null,
+          updatedAt: VaultMerge.nextStamp(record.updatedAt),
+        );
       }
     }
     notifyListeners();
@@ -188,6 +305,7 @@ class VaultController extends ChangeNotifier {
     document.records[index] = document.records[index].copyWith(
       categoryId: categoryId,
       clearCategory: categoryId == null,
+      updatedAt: VaultMerge.nextStamp(document.records[index].updatedAt),
     );
     notifyListeners();
     await _save();
@@ -197,6 +315,89 @@ class VaultController extends ChangeNotifier {
   /// and updated records) in a single encrypted vault save. If persistence
   /// fails, the in-memory document is rolled back so an interrupted import
   /// never corrupts the vault.
+  /// A group and all the groups inside it.
+  Set<String> _withSubgroups(String id) {
+    final found = <String>{id};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final c in document.categories) {
+        if (found.contains(c.parentId) && found.add(c.id)) {
+          grew = true;
+        }
+      }
+    }
+    return found;
+  }
+
+  /// Takes over the items of another file. Returns how many were new; items
+  /// that are here already, with the same login, are left out.
+  Future<int> addFrom(VaultDocument source) async {
+    String keyOf(VaultRecord r) => jsonEncode(<Object?>[
+          r.type.name,
+          r.title.toLowerCase(),
+          r.notes,
+          for (final f in r.fields) '${f.key}=${f.value}',
+        ]);
+    final previousRecords = List<VaultRecord>.from(document.records);
+    final previousCategories = List<VaultCategory>.from(document.categories);
+    final here = <String>{for (final r in document.records) keyOf(r)};
+    final ids = <String>{
+      for (final r in document.records) r.id,
+      for (final r in document.trash) r.id,
+    };
+    final groups = <String?, String?>{null: null};
+    String? groupFor(String? id, [int depth = 0]) {
+      if (groups.containsKey(id)) {
+        return groups[id];
+      }
+      final from = source.categoryById(id);
+      if (from == null || id == source.recycleBinId || depth > 50) {
+        return null;
+      }
+      final parent = groupFor(from.parentId, depth + 1);
+      final same = document.categories.where((c) =>
+          c.parentId == parent &&
+          c.name.toLowerCase() == from.name.toLowerCase());
+      if (same.isNotEmpty) {
+        return groups[id] = same.first.id;
+      }
+      final added = VaultCategory.create(from.name, parentId: parent);
+      document.categories.add(added);
+      return groups[id] = added.id;
+    }
+
+    try {
+      var count = 0;
+      for (final record in source.records) {
+        if (!here.add(keyOf(record))) {
+          continue;
+        }
+        final group = groupFor(record.categoryId);
+        document.records.add(record.copyWith(
+          id: ids.add(record.id) ? record.id : IdGenerator.newId(),
+          categoryId: group,
+          clearCategory: group == null,
+        ));
+        count++;
+      }
+      if (count > 0) {
+        notifyListeners();
+        await _save();
+      }
+      return count;
+    } catch (_) {
+      document.records
+        ..clear()
+        ..addAll(previousRecords);
+      document.categories
+        ..clear()
+        ..addAll(previousCategories);
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<void> applyImportBatch({
     required List<VaultCategory> categoriesToAdd,
     required List<VaultRecord> recordsToAdd,
@@ -225,7 +426,8 @@ class VaultController extends ChangeNotifier {
         final index =
             document.records.indexWhere((item) => item.id == updated.id);
         if (index >= 0) {
-          document.records[index] = updated;
+          document.records[index] =
+              _nextVersion(document.records[index], updated);
         }
       }
       document.records.addAll(recordsToAdd);

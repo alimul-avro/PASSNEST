@@ -1,16 +1,28 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Only for the updater, which asks GitHub for new versions of PASSNEST. -->
+    <!-- For local sync, and for the updater and breach check when allowed. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- To stay connected to your own PC, as long as local sync is on. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
 
     <!--
       NETWORK POLICY
-      INTERNET is used only by the updater, which asks GitHub for new versions
-      of PASSNEST and accepts only files signed with the project's own key.
-      Vault contents are never sent. There are no accounts, no analytics, no
-      crash reporting and no remote assets.
+      INTERNET is used for three things, each off until the person allows it:
+      1. The updater asks GitHub for new versions of PASSNEST and accepts only
+         files signed with the project's own key.
+      2. The breach check in Password health sends the first five characters of
+         a SHA-1 hash to Have I Been Pwned, never a password.
+      3. Local sync connects to paired devices at private addresses of the same
+         network, encrypted from end to end. It works without internet access.
+      There are no accounts, no analytics, no crash reporting and no remote
+      assets.
 
       USE_BIOMETRIC is the only sensitive permission and is required for the
       Android BiometricPrompt used by the optional biometric unlock feature.
@@ -63,6 +75,43 @@
             android:windowSoftInputMode="adjustResize" />
 
         <service
+            android:name=".KeepConnected"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <receiver
+            android:name=".KeepConnected$Restart"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".passkeys.PasskeyActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/NormalTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".passkeys.PasskeyProviderService"
+            android:label="PASSNEST"
+            android:icon="@drawable/ic_launcher"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/passkey_provider" />
+        </service>
+
+        <service
             android:name=".autofill.PassNestAutofillService"
             android:label="PASSNEST Autofill"
             android:permission="android.permission.BIND_AUTOFILL_SERVICE"
@@ -85,5 +134,15 @@
         <receiver
             android:name=".AppUpdates$Result"
             android:exported="false"/>
+        <!-- Gives the camera app one place for the photo of a QR code. -->
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
+        </provider>
     </application>
 </manifest>

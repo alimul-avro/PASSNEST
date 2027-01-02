@@ -5,12 +5,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../application/auto_lock_service.dart';
+import '../application/vault_controller.dart';
 import '../application/vault_session.dart';
+import '../core/errors/app_exception.dart';
 import '../core/security/safe_logger.dart';
 import '../data/preferences_store.dart';
+import '../domain/generator/password_generator.dart';
+import '../domain/models/record_type.dart';
+
 import 'autofill_matcher.dart';
 import 'autofill_models.dart';
 import 'domain_matcher.dart';
+import 'login_saver.dart';
+import 'passkey_service.dart';
 
 @immutable
 class WindowsNativeMessagingStatus {
@@ -61,8 +68,10 @@ class WindowsAutofillBridge {
     required AutoLockService autoLock,
     required PreferencesStore preferences,
     required String appVersion,
+    VaultController? vault,
     MethodChannel? channel,
   })  : _session = session,
+        _vault = vault ?? VaultController(session: session),
         _autoLock = autoLock,
         _preferences = preferences,
         _appVersion = appVersion,
@@ -86,11 +95,20 @@ class WindowsAutofillBridge {
   };
 
   final VaultSession _session;
+  final VaultController _vault;
+  late final PasskeyService passkeys = PasskeyService(
+    session: _session,
+    vault: _vault,
+    focusWindow: focusDesktopWindow,
+  );
   final AutoLockService _autoLock;
   final PreferencesStore _preferences;
   final String _appVersion;
   final MethodChannel _channel;
   bool _bound = false;
+
+  /// When the extension of a browser last asked something.
+  final ValueNotifier<DateTime?> lastContact = ValueNotifier<DateTime?>(null);
 
   bool get isSupportedPlatform => !kIsWeb && Platform.isWindows;
 
@@ -211,6 +229,8 @@ class WindowsAutofillBridge {
     final payload = rawPayload.cast<String, Object?>();
     final action = payload['action']?.toString() ?? '';
 
+    lastContact.value = DateTime.now();
+
     // Always enforce auto-lock timeout before evaluating vault state.
     await _autoLock.checkTimeout();
 
@@ -285,11 +305,23 @@ class WindowsAutofillBridge {
             'message': 'PASSNEST vault is locked.',
           };
         }
-        final credential = AutofillMatcher.resolveCredential(
+        final records = _session.requireDocument().records;
+        var credential = AutofillMatcher.resolveCredential(
           recordId: recordId,
           query: AutofillQuery(url: url),
-          records: _session.requireDocument().records,
+          records: records,
         );
+        // Found with the search of the extension, which asked the person
+        // whether it belongs to this website.
+        if (credential == null && payload['confirmed'] == true) {
+          final chosen = records
+              .where((r) => r.id == recordId && r.type == RecordType.login)
+              .firstOrNull;
+          if (chosen != null) {
+            credential =
+                AutofillMatcher.credentialOf(chosen, records, normalizedHost);
+          }
+        }
         if (credential == null) {
           SafeLogger.securityEvent(
             'windows_autofill_domain_mismatch',
@@ -312,6 +344,79 @@ class WindowsAutofillBridge {
           'credential': credential.toJson(),
         };
 
+      case 'search':
+        if (!_session.isUnlocked) {
+          return const <String, Object?>{
+            'ok': false,
+            'status': 'locked',
+            'message': 'PASSNEST vault is locked.',
+          };
+        }
+        final words = '${payload['text'] ?? ''}'
+            .toLowerCase()
+            .split(RegExp(r'\s+'))
+            .where((word) => word.isNotEmpty)
+            .toList();
+        if (words.isEmpty) {
+          return const <String, Object?>{
+            'ok': true,
+            'results': <Object?>[],
+          };
+        }
+        _autoLock.registerActivity();
+        final own = AutofillMatcher.findMatches(
+          query: AutofillQuery(url: '${payload['url'] ?? ''}'),
+          records: _session.requireDocument().records,
+        ).map((match) => match.record.id).toSet();
+        return <String, Object?>{
+          'ok': true,
+          'results': <Object?>[
+            for (final record in _session
+                .requireDocument()
+                .records
+                .where((r) =>
+                    r.type == RecordType.login &&
+                    words.every(r.searchableText.contains))
+                .take(20))
+              <String, Object?>{
+                'id': record.id,
+                'title': record.title,
+                'username': record.valueOf('username').trim(),
+                'website':
+                    DomainMatcher.normalizeHost(record.valueOf('website')) ??
+                        '',
+                'belongsHere': own.contains(record.id),
+              },
+          ],
+        };
+
+      case 'lock':
+        await _autoLock.lockNow();
+        return const <String, Object?>{'ok': true, 'status': 'locked'};
+
+      case 'passkey_result':
+        return passkeys.result('${payload['requestId']}');
+
+      case 'passkey_cancel':
+        passkeys.cancel('${payload['requestId']}');
+        return const <String, Object?>{'ok': true};
+
+      case 'get_code':
+      case 'generate_password':
+      case 'check_login':
+      case 'save_login':
+      case 'passkey_create':
+      case 'passkey_get':
+        try {
+          return await _handleNewAction(action, payload);
+        } on AppException catch (error) {
+          return <String, Object?>{
+            'ok': false,
+            'status': 'error',
+            'message': error.message,
+          };
+        }
+
       default:
         return const <String, Object?>{
           'ok': false,
@@ -319,6 +424,131 @@ class WindowsAutofillBridge {
           'message': 'Unsupported autofill action.',
         };
     }
+  }
+
+  /// The longest user name or password that the browser may save.
+  static const int _maxSavedLength = 4096;
+
+  Future<Map<String, Object?>> _handleNewAction(
+      String action, Map<String, Object?> payload) async {
+    if (!_session.isUnlocked) {
+      return const <String, Object?>{
+        'ok': false,
+        'status': 'locked',
+        'message': 'PASSNEST vault is locked.',
+      };
+    }
+    if (action == 'generate_password') {
+      _autoLock.registerActivity();
+      return <String, Object?>{
+        'ok': true,
+        'password':
+            PasswordGenerator().generate(const PasswordGeneratorOptions()),
+      };
+    }
+    final url = '${payload['url'] ?? ''}';
+    final host = DomainMatcher.normalizeHost(url);
+    final uri = Uri.tryParse(url);
+    if (host == null || uri == null || !uri.scheme.startsWith('http')) {
+      return const <String, Object?>{
+        'ok': false,
+        'status': 'unsupported_page',
+        'message': 'This only works on websites.',
+      };
+    }
+    if (action.startsWith('passkey_')) {
+      final options = payload['options'];
+      _autoLock.registerActivity();
+      return passkeys.start(
+        isNew: action == 'passkey_create',
+        url: url,
+        options: options is Map
+            ? options.cast<String, Object?>()
+            : <String, Object?>{},
+      );
+    }
+
+    final matches = AutofillMatcher.findMatches(
+      query: AutofillQuery(url: url),
+      records: _session.requireDocument().records,
+    );
+    final recordId = '${payload['recordId'] ?? ''}';
+    final chosen =
+        matches.where((match) => match.record.id == recordId).firstOrNull;
+    const mismatch = <String, Object?>{
+      'ok': false,
+      'status': 'domain_mismatch',
+      'message': 'That login does not belong to this website.',
+    };
+    if (action == 'get_code') {
+      if (chosen == null) {
+        return mismatch;
+      }
+      final code = AutofillMatcher.codeOf(chosen.record);
+      _autoLock.registerActivity();
+      return code.isEmpty
+          ? const <String, Object?>{
+              'ok': false,
+              'status': 'no_code',
+              'message': 'That login has no one-time code.',
+            }
+          : <String, Object?>{
+              'ok': true,
+              'code': code,
+              'title': chosen.record.title,
+            };
+    }
+
+    final username = '${payload['username'] ?? ''}'.trim();
+    final password = '${payload['password'] ?? ''}';
+    if (password.isEmpty ||
+        password.length > _maxSavedLength ||
+        username.length > _maxSavedLength) {
+      return const <String, Object?>{
+        'ok': false,
+        'status': 'invalid_request',
+        'message': 'There is no password to save.',
+      };
+    }
+    if (action == 'check_login') {
+      final check = LoginSaver.check(
+        query: AutofillQuery(url: url),
+        records: _session.requireDocument().records,
+        username: username,
+        password: password,
+      );
+      return <String, Object?>{
+        'ok': true,
+        'status': switch (check.state) {
+          LoginState.known => 'known',
+          LoginState.changed => 'changed',
+          LoginState.isNew => 'new',
+        },
+        'normalizedHost': host,
+        if (check.state == LoginState.changed) ...<String, Object?>{
+          'recordId': check.record!.id,
+          'title': check.record!.title,
+        },
+      };
+    }
+
+    // save_login
+    if (recordId.isNotEmpty) {
+      if (chosen == null) {
+        return mismatch;
+      }
+      await LoginSaver.update(_vault, chosen.record, password);
+    } else {
+      await LoginSaver.add(
+        _vault,
+        title: host.replaceFirst('www.', ''),
+        website: uri.origin,
+        username: username,
+        password: password,
+      );
+    }
+    _autoLock.registerActivity();
+    return const <String, Object?>{'ok': true, 'status': 'saved'};
   }
 
   Future<WindowsNativeMessagingStatus> getStatus() async {

@@ -12,6 +12,7 @@ import '../../design/theme/app_typography.dart';
 import '../../domain/models/record_type.dart';
 import '../../domain/models/vault_record.dart';
 import '../../domain/vault/vault_query.dart';
+import '../databases/open_database.dart';
 import '../shell/shell_section.dart';
 import '../vault/record_visuals.dart';
 
@@ -41,7 +42,7 @@ class DashboardScreen extends StatelessWidget {
       animation: services.vault,
       builder: (context, _) {
         final stats = services.vault.stats;
-        final categories = services.vault.document.categories;
+        final categories = services.vault.document.visibleCategories;
         final recent = services.vault.recentlyUpdated;
         final lastBackup = services.settings.lastBackupAt;
 
@@ -62,7 +63,7 @@ class DashboardScreen extends StatelessWidget {
                           style: Theme.of(context).textTheme.headlineSmall),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        'Encrypted, offline and private to this device.',
+                        'Encrypted and only on your own devices.',
                         style: Theme.of(context)
                             .textTheme
                             .bodyMedium
@@ -89,6 +90,10 @@ class DashboardScreen extends StatelessWidget {
                 tone: PnToastKind.warning,
                 icon: Icons.restore_rounded,
               ),
+            ],
+            if (services.session.storage.isLegacy) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              const ConvertNotice(),
             ],
             if (lastBackup == null) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
@@ -239,13 +244,33 @@ class DashboardScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.xl),
             const PnSectionHeader(
               title: 'Quick actions',
-              subtitle: 'Everything here works with no network connection.',
+              subtitle: 'Everything here works without internet access.',
             ),
             const SizedBox(height: AppSpacing.md),
             Wrap(
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.md,
               children: <Widget>[
+                _QuickAction(
+                  icon: Icons.health_and_safety_outlined,
+                  title: 'Password health',
+                  subtitle: 'What to change first',
+                  onTap: () => onOpenSection(ShellSection.health),
+                ),
+                _QuickAction(
+                  icon: Icons.sync_lock_rounded,
+                  title: 'Local sync',
+                  subtitle: services.sync.enabled
+                      ? '${services.sync.connectedCount} connected now'
+                      : 'PC and phone, without a cloud',
+                  onTap: () => onOpenSection(ShellSection.sync),
+                ),
+                _QuickAction(
+                  icon: Icons.delete_outline_rounded,
+                  title: 'Recycle bin',
+                  subtitle: '${services.vault.trash.length} deleted',
+                  onTap: () => onOpenSection(ShellSection.recycleBin),
+                ),
                 _QuickAction(
                   icon: Icons.file_download_outlined,
                   title: 'Import',

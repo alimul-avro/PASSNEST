@@ -9,7 +9,7 @@ trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "$OUT_DIR"
 
-SHARED_FILES=(background.js content.js popup.html popup.css popup.js)
+SHARED_FILES=(background.js content.js ui.js passkey_page.js passkey_bridge.js popup.html popup.css popup.js)
 
 # Chromium package
 mkdir -p "$STAGE/chromium/icons"

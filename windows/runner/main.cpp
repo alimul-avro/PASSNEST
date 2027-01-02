@@ -3,12 +3,14 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "system_bridge.h"
 #include "updater.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   if (update::RunIfAsked()) return EXIT_SUCCESS;
+  if (SystemBridge::ShowRunning()) return EXIT_SUCCESS;
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.

@@ -59,6 +59,12 @@ class AppSettings {
     this.passphraseSeparator = '-',
     this.passphraseCapitalize = true,
     this.passphraseIncludeNumber = true,
+    this.localSync = false,
+    this.keepConnected = true,
+    this.deviceName = '',
+    this.screenProtection = true,
+    this.lockOnSystemLock = true,
+    this.autoTypeShortcut = false,
   });
 
   final AppThemeMode themeMode;
@@ -77,6 +83,20 @@ class AppSettings {
   final String passphraseSeparator;
   final bool passphraseCapitalize;
   final bool passphraseIncludeNumber;
+
+  /// Sync with paired devices on the same network. Off until switched on.
+  final bool localSync;
+
+  /// Local sync goes on while no window is open.
+  final bool keepConnected;
+
+  /// What other devices see. Empty for the name of the system.
+  final String deviceName;
+
+  /// Hides the window from screenshots and screen sharing on Windows.
+  final bool screenProtection;
+  final bool lockOnSystemLock;
+  final bool autoTypeShortcut;
 
   Duration get autoLockDuration => Duration(minutes: autoLockMinutes);
 
@@ -100,6 +120,12 @@ class AppSettings {
     String? passphraseSeparator,
     bool? passphraseCapitalize,
     bool? passphraseIncludeNumber,
+    bool? localSync,
+    bool? keepConnected,
+    String? deviceName,
+    bool? screenProtection,
+    bool? lockOnSystemLock,
+    bool? autoTypeShortcut,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -123,6 +149,12 @@ class AppSettings {
       passphraseCapitalize: passphraseCapitalize ?? this.passphraseCapitalize,
       passphraseIncludeNumber:
           passphraseIncludeNumber ?? this.passphraseIncludeNumber,
+      localSync: localSync ?? this.localSync,
+      keepConnected: keepConnected ?? this.keepConnected,
+      deviceName: deviceName ?? this.deviceName,
+      screenProtection: screenProtection ?? this.screenProtection,
+      lockOnSystemLock: lockOnSystemLock ?? this.lockOnSystemLock,
+      autoTypeShortcut: autoTypeShortcut ?? this.autoTypeShortcut,
     );
   }
 
@@ -143,6 +175,12 @@ class AppSettings {
         'passphraseSeparator': passphraseSeparator,
         'passphraseCapitalize': passphraseCapitalize,
         'passphraseIncludeNumber': passphraseIncludeNumber,
+        'localSync': localSync,
+        'keepConnected': keepConnected,
+        'deviceName': deviceName,
+        'screenProtection': screenProtection,
+        'lockOnSystemLock': lockOnSystemLock,
+        'autoTypeShortcut': autoTypeShortcut,
       };
 
   /// Tolerant parser: unknown or out-of-range values fall back to defaults so a
@@ -211,6 +249,15 @@ class AppSettings {
           boolValue('passphraseCapitalize', fallback.passphraseCapitalize),
       passphraseIncludeNumber: boolValue(
           'passphraseIncludeNumber', fallback.passphraseIncludeNumber),
+      localSync: boolValue('localSync', fallback.localSync),
+      keepConnected: boolValue('keepConnected', fallback.keepConnected),
+      deviceName: stringValue('deviceName', fallback.deviceName, maxLength: 40),
+      screenProtection:
+          boolValue('screenProtection', fallback.screenProtection),
+      lockOnSystemLock:
+          boolValue('lockOnSystemLock', fallback.lockOnSystemLock),
+      autoTypeShortcut:
+          boolValue('autoTypeShortcut', fallback.autoTypeShortcut),
     );
   }
 
@@ -232,7 +279,13 @@ class AppSettings {
       other.passphraseWords == passphraseWords &&
       other.passphraseSeparator == passphraseSeparator &&
       other.passphraseCapitalize == passphraseCapitalize &&
-      other.passphraseIncludeNumber == passphraseIncludeNumber;
+      other.passphraseIncludeNumber == passphraseIncludeNumber &&
+      other.localSync == localSync &&
+      other.keepConnected == keepConnected &&
+      other.deviceName == deviceName &&
+      other.screenProtection == screenProtection &&
+      other.lockOnSystemLock == lockOnSystemLock &&
+      other.autoTypeShortcut == autoTypeShortcut;
 
   @override
   int get hashCode => Object.hash(
@@ -252,5 +305,9 @@ class AppSettings {
         passphraseSeparator,
         passphraseCapitalize,
         passphraseIncludeNumber,
+        localSync,
+        keepConnected,
+        deviceName,
+        Object.hash(screenProtection, lockOnSystemLock, autoTypeShortcut),
       );
 }

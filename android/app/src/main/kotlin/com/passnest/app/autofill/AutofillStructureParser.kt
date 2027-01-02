@@ -7,11 +7,15 @@ import android.view.View
 import android.view.autofill.AutofillId
 import androidx.annotation.RequiresApi
 
+/** A login as the person typed it. */
+class TypedLogin(val username: String, val password: String)
+
 /**
  * Parsed login form metadata extracted from an Android [AssistStructure].
  *
- * Security: never reads, stores, or logs field text values. Only collects
- * structural identifiers ([AutofillId]), web domain, and package name.
+ * Security: only collects structural identifiers ([AutofillId]), web domain,
+ * and package name. Values are read in [AutofillStructureParser.readTyped]
+ * only, after the person agreed to save a login.
  */
 @RequiresApi(Build.VERSION_CODES.O)
 data class ParsedAutofillForm(
@@ -123,6 +127,40 @@ object AutofillStructureParser {
         )
 
         return if (form.hasLoginFields) form else null
+    }
+
+    /** Reads the login out of the screens of one autofill session. */
+    fun readTyped(structures: List<AssistStructure>, ownPackageName: String): TypedLogin? {
+        var username = ""
+        var password = ""
+        for (structure in structures) {
+            val form = parse(structure, ownPackageName) ?: continue
+            fun valueOf(ids: List<AutofillId>): String? {
+                for (i in 0 until structure.windowNodeCount) {
+                    val root = structure.getWindowNodeAt(i).rootViewNode ?: continue
+                    findText(root, ids)?.let { return it }
+                }
+                return null
+            }
+            valueOf(form.usernameIds + form.emailIds)?.let { username = it }
+            // The last one of several is the repeated new password.
+            valueOf(form.passwordIds.reversed())?.let { password = it }
+        }
+        return if (password.isEmpty()) null else TypedLogin(username.trim(), password)
+    }
+
+    private fun findText(node: AssistStructure.ViewNode, ids: List<AutofillId>): String? {
+        if (node.autofillId in ids) {
+            val value = node.autofillValue
+            if (value != null && value.isText && value.textValue.isNotEmpty()) {
+                return value.textValue.toString()
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChildAt(i) ?: continue
+            findText(child, ids)?.let { return it }
+        }
+        return null
     }
 
     private fun traverseNode(

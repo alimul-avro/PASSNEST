@@ -499,7 +499,7 @@ class AppUpdater extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Starts the new version, which waits for this one to end and then takes its place.
   /// See windows/runner/updater.cpp.
-  Future<bool> _launch({required bool restart}) async {
+  Future<bool> _launch({required bool restart, bool hidden = false}) async {
     final own = File(Platform.resolvedExecutable), folder = own.parent.path;
     final name = own.path.substring(folder.length + 1);
     final next = File('$_path${Platform.pathSeparator}$name');
@@ -514,7 +514,7 @@ class AppUpdater extends ChangeNotifier with WidgetsBindingObserver {
       await _save();
       await Process.start(
         next.path,
-        ['--apply-update', folder, '$pid', if (!restart) '--no-start'],
+        ['--apply-update', folder, '$pid', if (!restart) '--no-start' else if (hidden) '--hidden'],
         workingDirectory: _path,
         mode: ProcessStartMode.detached,
       );
@@ -524,13 +524,26 @@ class AppUpdater extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  bool get _mayInstallNow =>
+      Platform.isWindows &&
+      auto &&
+      !_leaving &&
+      step == UpdateStep.ready &&
+      _state['tried'] != version;
+
+  /// Local sync can keep the app in the tray after its window was closed. The new version
+  /// then takes over there, without a window.
+  Future<void> installHidden() async {
+    if (!_mayInstallNow) return;
+    await beforeRestart?.call();
+    if (!await _launch(restart: true, hidden: true)) return;
+    Timer(const Duration(seconds: 5), () => exit(0));
+    await ServicesBinding.instance.exitApplication(ui.AppExitType.required);
+  }
+
   @override
   Future<ui.AppExitResponse> didRequestAppExit() async {
-    if (Platform.isWindows &&
-        auto &&
-        !_leaving &&
-        step == UpdateStep.ready &&
-        _state['tried'] != version) {
+    if (_mayInstallNow) {
       await _launch(restart: false);
     }
     return ui.AppExitResponse.exit;

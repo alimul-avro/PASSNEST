@@ -1,6 +1,7 @@
 import '../../core/utils/formatters.dart';
 import '../../core/utils/id_generator.dart';
 import 'record_type.dart';
+import 'vault_attachment.dart';
 import 'vault_field.dart';
 
 /// A single vault item.
@@ -19,6 +20,10 @@ class VaultRecord {
     this.favorite = false,
     this.tags = const <String>[],
     this.notes = '',
+    this.expiresAt,
+    this.attachments = const <VaultAttachment>[],
+    this.history = const <VaultRecord>[],
+    this.extra,
   });
 
   final String id;
@@ -31,6 +36,17 @@ class VaultRecord {
   final String notes;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? expiresAt;
+  final List<VaultAttachment> attachments;
+
+  /// Earlier versions, oldest first. They have no history of their own.
+  final List<VaultRecord> history;
+
+  /// KDBX elements of this entry that PASSNEST doesn't use, kept unchanged.
+  final String? extra;
+
+  bool get isExpired =>
+      expiresAt != null && expiresAt!.isBefore(DateTime.now().toUtc());
 
   /// Creates a brand-new record from a type template.
   factory VaultRecord.create({
@@ -141,9 +157,15 @@ class VaultRecord {
     List<String>? tags,
     String? notes,
     DateTime? updatedAt,
+    DateTime? expiresAt,
+    bool clearExpiry = false,
+    List<VaultAttachment>? attachments,
+    List<VaultRecord>? history,
+    String? id,
+    String? extra,
   }) {
     return VaultRecord(
-      id: id,
+      id: id ?? this.id,
       type: type,
       title: title ?? this.title,
       fields: fields ?? this.fields,
@@ -153,6 +175,10 @@ class VaultRecord {
       notes: notes ?? this.notes,
       createdAt: createdAt,
       updatedAt: updatedAt ?? DateTime.now().toUtc(),
+      expiresAt: clearExpiry ? null : (expiresAt ?? this.expiresAt),
+      attachments: attachments ?? this.attachments,
+      history: history ?? this.history,
+      extra: extra ?? this.extra,
     );
   }
 
@@ -175,6 +201,13 @@ class VaultRecord {
         'notes': notes,
         'createdAt': Formats.isoUtc(createdAt),
         'updatedAt': Formats.isoUtc(updatedAt),
+        if (expiresAt != null) 'expiresAt': Formats.isoUtc(expiresAt!),
+        if (attachments.isNotEmpty)
+          'attachments':
+              attachments.map((a) => a.toJson()).toList(growable: false),
+        if (history.isNotEmpty)
+          'history': history.map((r) => r.toJson()).toList(growable: false),
+        if (extra != null) 'extra': extra,
       };
 
   static VaultRecord fromJson(Object? raw) {
@@ -201,6 +234,18 @@ class VaultRecord {
       notes: map['notes'] is String ? map['notes'] as String : '',
       createdAt: createdAt,
       updatedAt: Formats.parseIso(map['updatedAt']) ?? createdAt,
+      expiresAt: Formats.parseIso(map['expiresAt']),
+      attachments: map['attachments'] is List
+          ? (map['attachments'] as List)
+              .map(VaultAttachment.fromJson)
+              .toList(growable: false)
+          : const <VaultAttachment>[],
+      history: map['history'] is List
+          ? (map['history'] as List)
+              .map(VaultRecord.fromJson)
+              .toList(growable: false)
+          : const <VaultRecord>[],
+      extra: map['extra'] is String ? map['extra'] as String : null,
     );
   }
 }

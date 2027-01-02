@@ -1,5 +1,7 @@
 import '../domain/models/record_type.dart';
 import '../domain/models/vault_record.dart';
+import '../domain/otp/otp_setup.dart';
+import '../kdbx/field_references.dart';
 import 'autofill_models.dart';
 import 'domain_matcher.dart';
 
@@ -98,17 +100,41 @@ class AutofillMatcher {
     final matches = findMatches(query: query, records: records);
     for (final match in matches) {
       if (match.record.id == recordId) {
-        return AutofillCredential(
-          recordId: match.record.id,
-          title: match.record.title,
-          username: match.username,
-          email: match.email,
-          password: match.password,
-          matchedTarget: match.matchedTarget,
-        );
+        return credentialOf(match.record, records, match.matchedTarget);
       }
     }
     return null;
+  }
+
+  /// The values to fill in, with references to other items replaced.
+  static AutofillCredential credentialOf(
+      VaultRecord record, Iterable<VaultRecord> records, String target) {
+    String value(String key) =>
+        FieldReferences.resolve(record.valueOf(key), records);
+    final username = value('username').trim();
+    final email = value('email').trim();
+    return AutofillCredential(
+      recordId: record.id,
+      title: record.title,
+      username: username,
+      email: email.isNotEmpty
+          ? email
+          : username.contains('@')
+              ? username
+              : '',
+      password: value('password'),
+      matchedTarget: target,
+      otp: codeOf(record),
+    );
+  }
+
+  /// The one-time code of this moment. Codes that count up are left out,
+  /// because each look at one uses it up.
+  static String codeOf(VaultRecord record) {
+    final setup = OtpSetup.of(record);
+    return setup == null || setup.type == OtpType.hotp
+        ? ''
+        : setup.codeAt(DateTime.now());
   }
 
   static AutofillMatch? _evaluateRecord({

@@ -11,9 +11,12 @@ enum ShellSection {
   categories,
   secureNotes,
   generator,
+  health,
   importData,
   autofill,
+  sync,
   backup,
+  recycleBin,
   settings;
 
   String get label {
@@ -30,6 +33,12 @@ enum ShellSection {
         return 'Secure notes';
       case ShellSection.generator:
         return 'Generator';
+      case ShellSection.health:
+        return 'Password health';
+      case ShellSection.sync:
+        return 'Local sync';
+      case ShellSection.recycleBin:
+        return 'Recycle bin';
       case ShellSection.importData:
         return 'Import';
       case ShellSection.autofill:
@@ -55,6 +64,12 @@ enum ShellSection {
         return Icons.sticky_note_2_outlined;
       case ShellSection.generator:
         return Icons.auto_awesome_outlined;
+      case ShellSection.health:
+        return Icons.health_and_safety_outlined;
+      case ShellSection.sync:
+        return Icons.sync_lock_rounded;
+      case ShellSection.recycleBin:
+        return Icons.delete_outline_rounded;
       case ShellSection.importData:
         return Icons.file_download_outlined;
       case ShellSection.autofill:

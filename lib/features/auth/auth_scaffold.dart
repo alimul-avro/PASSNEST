@@ -141,15 +141,15 @@ class _BrandPanel extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xxl),
               const _PanelFeature(
-                icon: Icons.wifi_off_rounded,
-                title: 'Offline by design',
-                message: 'The app never opens a network connection.',
+                icon: Icons.wifi_lock_rounded,
+                title: 'You control the internet access',
+                message: 'Nothing goes online until you allow it.',
               ),
               const _PanelFeature(
                 icon: Icons.lock_outline_rounded,
                 title: 'Encrypted at rest',
                 message:
-                    'Argon2id derives the key; AES-256-GCM seals the vault.',
+                    'Your passphrase opens a strongly encrypted KeePass database.',
               ),
               const _PanelFeature(
                 icon: Icons.desktop_windows_outlined,

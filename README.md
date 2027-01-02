@@ -10,14 +10,15 @@
 <p align="center">
   <strong>Your Passwords. Your Privacy. Your Nest.</strong><br>
   An offline-first, encrypted password manager for <strong>Windows Desktop</strong> and <strong>Android</strong>, with browser-extension autofill.<br>
-  No account. No cloud. No telemetry. One vault that stays on your device.
+  Opens KeePass <strong>.kdbx</strong> databases, has its own <strong>.passnest</strong> format and syncs directly between your own devices.<br>
+  No account. No cloud. No telemetry.
 </p>
 
 <p align="center">
   <a href="https://github.com/alimul-avro/PASSNEST/releases/latest"><img src="https://img.shields.io/github/v/release/alimul-avro/PASSNEST?style=flat-square&label=latest%20release&color=0E8A7E" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows%20Desktop%20%7C%20Android-0E8A7E?style=flat-square&logo=flutter&logoColor=white" alt="Windows Desktop and Android">
   <img src="https://img.shields.io/badge/Argon2id%20%2B%20AES--256--GCM-0F1E2E?style=flat-square&logo=letsencrypt&logoColor=white" alt="Argon2id and AES-256-GCM encryption">
-  <img src="https://img.shields.io/badge/Tests-175%20passing-16A34A?style=flat-square" alt="175 tests passing">
+  <img src="https://img.shields.io/badge/Tests-262%20passing-16A34A?style=flat-square" alt="262 tests passing">
   <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter 3.50">
   <img src="https://img.shields.io/badge/Offline--first-no%20telemetry-0F1E2E?style=flat-square" alt="Offline-first, no telemetry">
 </p>
@@ -28,19 +29,24 @@
 </p>
 
 <p align="center">
-  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id + AES-256-GCM &nbsp;·&nbsp; 175 tests passing</sub>
+  <sub>Windows x64 portable zip on GitHub Releases &nbsp;·&nbsp; Android from the same Flutter project &nbsp;·&nbsp; Argon2id &nbsp;·&nbsp; 262 tests passing</sub>
 </p>
 
 ---
 
 <!-- tour:start (made from the release notes and the tour on alimul-avro.github.io, so edit it there) -->
-## What's new in v1.0.1
+## What's new in v1.2.0
 
-- Automatic update detection against GitHub Releases.
-- One-click Windows self-update (`AutoUpdateGate`).
-- Windows build repackaged as `PASSNEST-v1.0.1-win64-portable.zip`.
+- **KeePass databases.** Open, create and edit `.kdbx` files, and keep several side by side.
+- **PASSNEST files.** A database can also be PASSNEST's own encrypted `.passnest` file. Save a copy of any database in either format.
+- **Import from other apps:** CSV, KeePass XML, Bitwarden, 1Password, Proton Pass and Enpass exports, `.kdbx`, `.passnest` and `.pnvault`.
+- **View by website,** filter by group and search within a group.
+- **Local sync** between your PC and phone over your own network, encrypted, with a short message when something arrives. It keeps working while PASSNEST is in the tray or background.
+- **Unlock the PC with your phone.**
+- **One-time codes, passkeys,** history, recycle bin, attachments and a password health check.
+- **Browser extension 1.0** with saving, codes, passkeys and search. Install it from the app.
 
-[Full release notes](https://github.com/alimul-avro/PASSNEST/releases/tag/v1.0.1)
+[Full release notes](https://github.com/alimul-avro/PASSNEST/releases/tag/v1.2.0)
 
 ## Guided tour
 
@@ -91,26 +97,26 @@ Get the newest build from **[GitHub Releases](https://github.com/alimul-avro/PAS
 
 ### Windows Desktop (x64, portable)
 
-1. Download `PASSNEST-v1.1.0-win64-portable.zip`.
+1. Download `PASSNEST-v1.2.0-win64-portable.zip`.
 2. Extract the **whole zip** to a folder you like. Keep `passnest.exe`, `passnest_nmh.exe`, the DLLs and the `data` folder together.
 3. Run `passnest.exe` and create your vault.
 
 - `passnest_nmh.exe` is the native messaging host that connects the browser extension to your local vault.
-- Coming from v1.0.1 or older? Update by hand once. From v1.1.0, updates install themselves if you allow it. See [Internet access and updates](#internet-access-and-updates).
+- Coming from v1.0.1 or older? Update by hand once. From v1.2.0, updates install themselves if you allow it. See [Internet access and updates](#internet-access-and-updates).
 - If Windows SmartScreen shows a warning, choose **More info → Run anyway** only if you trust the download.
 
 > **Important:** There is no passphrase reset. Your master passphrase and your encrypted backups are the only ways back into a vault. Keep both safe.
 
 ### Android
 
-1. Download `PASSNEST-v1.1.0-android.apk` and open it on your phone. Android asks you to allow the install.
+1. Download `PASSNEST-v1.2.0-android.apk` and open it on your phone. Android asks you to allow the install.
 2. Did you install a copy that was built on the owner's PC? This one replaces it and keeps your data. Make a backup in PASSNEST first anyway.
 
 To build it yourself, see [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
 
 ### Browser extension & autofill
 
-The repository includes a browser extension in [`browser_extension/`](browser_extension/) together with setup guides for [the browser extension](BROWSER_EXTENSION_GUIDE.md), [Windows autofill](WINDOWS_AUTOFILL_SETUP.md) and [Android autofill](ANDROID_AUTOFILL_SETUP.md).
+The Windows download includes the browser extension in its `browser_extension` folder. There are setup guides for [the browser extension](BROWSER_EXTENSION_GUIDE.md), [Windows autofill](WINDOWS_AUTOFILL_SETUP.md) and [Android autofill](ANDROID_AUTOFILL_SETUP.md).
 
 ---
 
@@ -120,7 +126,7 @@ PASSNEST is private by default. **It makes no connection until you allow it**, a
 
 | Control | What it does |
 | --- | --- |
-| **Internet access** | Off: PASSNEST never contacts the internet. On: it contacts only GitHub, for updates only. Your data is never sent. |
+| **Internet access** | Off: PASSNEST never contacts the internet. On: it contacts GitHub for updates and, only when you start a leak check, `api.pwnedpasswords.com`. That check sends five characters of a hash, never a password. |
 | **Update automatically** | Looks for a new version once a day. Windows installs it when you close PASSNEST. Android downloads on Wi-Fi only and installs while you aren't using PASSNEST. |
 | **Check for updates** | Looks now, downloads the new version and shows what changed. |
 
@@ -130,19 +136,59 @@ PASSNEST is private by default. **It makes no connection until you allow it**, a
 
 ---
 
+## Coming from KeePassXC or SnapLock
+
+Choose **Open a database** and select your `.kdbx` file. PASSNEST keeps everything in it, also what it doesn't show, and KeePassXC can still open the file afterwards. Keep a copy of the file until you are sure that everything works for you.
+
+| | PASSNEST |
+| --- | --- |
+| KDBX 3.1 and 4, AES-256, ChaCha20, key files | Yes |
+| One-time codes, history, recycle bin, attachments, references | Yes |
+| Password health and leak check | Yes |
+| Browser extension with saving, codes and passkeys | Yes (Edge tested, Firefox not) |
+| Auto-type | Windows |
+| Android Autofill, also saving and searching | Yes (not yet run on a phone) |
+| Passkeys for Android apps and browsers | Android 14 or newer (not yet run on a phone) |
+| Sync without a cloud | Yes, see below |
+| Unlock the PC with the phone | Yes, see below |
+| SSH agent, YubiKey, website icons | No |
+
+## Files and imports
+
+- A new database is a KeePass file (`.kdbx`) or a PASSNEST file (`.passnest`, Argon2id and AES-256-GCM). **Settings → Vault** saves a copy of the open one in either format.
+- **Import a password file** (Settings → Import passwords) reads `.kdbx`, `.passnest`, `.pnvault`, CSV, KeePass XML, and the unencrypted exports of Bitwarden, 1Password (`.1pux`), Proton Pass and Enpass. Items that are already there are skipped. Delete unencrypted export files afterwards.
+- Key files and saving new passkeys on Android need the `.kdbx` format.
+- The list can be grouped **By website**, filtered by **Group** and searched within the group.
+
+## Local sync and unlocking by phone
+
+**Local sync** connects your PC and phone directly over your own network. It is off until you turn it on, and it works with Internet access off.
+
+1. Turn on **Local sync** on both devices.
+2. Connect them with the code on the PC, or search and compare the number that both show.
+3. Changes then travel by themselves in both directions. PASSNEST stays in the tray of Windows and runs in the background on Android, and connects again after a break. If one item changed on both, the newer change wins and the other stays in the history.
+
+While PASSNEST is locked, it can't read what arrives. Changes wait encrypted and show after the unlock.
+
+Everything is encrypted from end to end, with a new key for each connection. PASSNEST accepts only addresses of your own network.
+
+**Unlock this PC with your phone** is on the same page of the PC. The phone makes a passkey that never leaves it. On the lock screen of the PC choose **Unlock with** your phone, tap the notification on the phone, compare the number and allow it with your fingerprint. The passphrase keeps working, and you can remove the phone at any time.
+
+---
+
 ## Why PASSNEST?
 
-PASSNEST keeps passwords, secure notes, identification details, recovery codes, Wi-Fi credentials and software licenses in one encrypted vault that never leaves your device. It is built for people who do not want a subscription, a cloud account or a server holding their secrets.
+PASSNEST keeps passwords, secure notes, identification details, recovery codes, Wi-Fi credentials and software licenses in encrypted databases on your own devices. It is built for people who do not want a subscription, a cloud account or a server holding their secrets.
 
 ### Highlights
 
-- **Encrypted vault, built for offline life.** Argon2id key derivation and AES-256-GCM authenticated encryption. The master passphrase derives a key that wraps a random data key; the passphrase itself is never stored.
+- **Encrypted, built for offline life.** KDBX 4 with Argon2 and AES-256 or ChaCha20, or the PASSNEST format with AES-256-GCM. The passphrase itself is never stored.
 - **Six record types in one place.** Passwords, secure notes, identification, recovery codes, Wi-Fi and software licenses.
 - **A generator that does the hard part.** Password and passphrase modes with length, character sets, ambiguous-character filtering, excluded and additional characters, strength scoring and entropy feedback.
 - **Bring your passwords with you.** Import from Chrome, Edge, Firefox, Brave or Opera exports, or any CSV. Eleven formats are auto-detected, duplicates can be skipped, kept, updated or confirmed one by one, and imports commit to the encrypted vault in one atomic batch.
 - **Autofill where you type.** A browser extension live-verified in Microsoft Edge and Brave (Chrome and Firefox extension runs are not tested yet), an Android Autofill service that is built and manifest-verified (on-device execution not tested yet), and a Windows autofill setup guide — all backed by a shared matching engine.
 - **Portable encrypted backups.** Move your vault between Windows and Android with an encrypted backup file and a validated restore flow.
-- **Private by construction.** No account, cloud sync, server, telemetry, analytics or ads. The updater is the only code that can go online, it does so only if you allow it, and an offline-policy test enforces this on every run.
+- **Private by construction.** No account, cloud, server, telemetry, analytics or ads. Only three files have network code: the updater, the leak check and local sync. Each has a switch, and a test enforces this on every run.
 - **Made for daily use.** Light, dark and system themes, auto-lock, clipboard protection, optional biometric unlock, and signed updates that you control.
 
 ### Windows Desktop and Android at a glance
@@ -160,15 +206,19 @@ PASSNEST keeps passwords, secure notes, identification details, recovery codes, 
 
 ## Project status
 
-Current status is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) (Step 4, v0.3.0).
+Older detail is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) (v0.3.0).
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **175 passing, 0 failed** on Flutter 3.50.0 (150 baseline + 25 new import, autofill and IPC tests) |
+| Automated tests | **262 passing, 0 failed** on Flutter 3.50.0 |
+| KeePassXC | KeePassXC 2.8.0 opened a database saved by PASSNEST and read its one-time code |
+| Local sync on a real phone | Both directions, edits, deletes, a conflict and reconnecting passed (Android 16) |
+| Not run on a real phone | Phone unlock, Android passkeys and Android Autofill |
+| Imports from Bitwarden, 1Password, Proton Pass and Enpass | Tested with made-up sample files, not with real exports |
 | Static analysis | 0 errors, 0 warnings |
 | Windows release build | Built `passnest.exe` and `passnest_nmh.exe`; multi-resolution app icon embedded |
-| Browser extension & native messaging | Live-verified in Microsoft Edge and Brave, plus live Named Pipe security tests. Chrome and Firefox extension runs: **not tested** |
-| Android release build | Release APK built (56.4 MB, universal); manifest audit confirmed `PassNestAutofillService`, `BIND_AUTOFILL_SERVICE`, `USE_BIOMETRIC` and, in v1.0, no `INTERNET`. v1.1.0 adds `INTERNET` for the updater. On-device Android Autofill execution: **not tested** |
+| Browser extension & native messaging | Version 1.0 passed 20 automated checks in Microsoft Edge. Chrome, Brave and Firefox: **not tested** with this version |
+| Android release build | Signed release APK; `INTERNET` is used by the updater, the leak check and local sync, each with its own switch |
 | Security review | Source-level review plus executed tests; not an independent audit |
 
 See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [TEST_RESULTS.md](TEST_RESULTS.md) (Step 3 baseline), [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the exact scope.
@@ -213,8 +263,8 @@ Release signing and packaging steps are in [BUILD_INSTRUCTIONS.md](BUILD_INSTRUC
 
 ## Security
 
-- **Algorithms:** Argon2id, AES-256-GCM, constant-time comparison and an OS CSPRNG.
-- **One network use:** the updater asks GitHub for new versions, only when **Internet access** is on. No web view, analytics or crash-reporting package is a dependency. Vault contents are never sent.
+- **Algorithms:** Argon2, AES-256, ChaCha20, HMAC-SHA-256, X25519 and XChaCha20-Poly1305 for local sync, constant-time comparison and an OS CSPRNG.
+- **Three network uses:** updates and the leak check, only when **Internet access** is on, and local sync, only when **Local sync** is on. No web view, analytics or crash-reporting package is a dependency. Vault contents go only to devices that you paired.
 - **No recovery back door:** there is no passphrase reset by design. See [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 - **Audit scope:** the security review is a source-level review plus executed tests, not an independent audit. Report issues privately to the repository owner.
 

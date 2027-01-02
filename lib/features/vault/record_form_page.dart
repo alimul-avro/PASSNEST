@@ -4,16 +4,22 @@ import '../../application/app_services.dart';
 import '../../core/constants/app_metrics.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/id_generator.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
+import '../../data/file_gateway.dart';
 import '../../design/components/pn_feedback.dart';
 import '../../design/components/pn_foundation.dart';
 import '../../design/components/pn_inputs.dart';
 import '../../design/theme/app_colors.dart';
 import '../../domain/generator/password_strength.dart';
 import '../../domain/models/record_type.dart';
+import '../../domain/models/vault_attachment.dart';
 import '../../domain/models/vault_field.dart';
 import '../../domain/models/vault_record.dart';
+import '../../domain/otp/otp_setup.dart';
+import '../../domain/passkeys/passkey.dart';
 import '../generator/generator_screen.dart';
+import 'otp_widgets.dart';
 import 'record_visuals.dart';
 
 /// Create or edit any record type using its template plus custom fields.
@@ -40,6 +46,9 @@ class _RecordFormPageState extends State<RecordFormPage> {
   late List<String> _tags;
   late bool _favorite;
   String? _categoryId;
+  String _otp = '';
+  DateTime? _expiresAt;
+  List<VaultAttachment> _attachments = <VaultAttachment>[];
   bool _saving = false;
   String? _formError;
   bool _dirty = false;
@@ -62,14 +71,18 @@ class _RecordFormPageState extends State<RecordFormPage> {
     for (final field in fields) {
       _fieldControllers[field.key] = TextEditingController(text: field.value);
     }
-    _customFields =
-        fields.where((field) => field.isCustom).toList(growable: true);
+    _customFields = fields
+        .where((field) => field.isCustom && !Passkey.isPasskeyField(field))
+        .toList(growable: true);
     _titleController = TextEditingController(text: _base.title);
     _notesController = TextEditingController(text: _base.notes);
     _tagController = TextEditingController();
     _tags = List<String>.from(_base.tags);
     _favorite = _base.favorite;
     _categoryId = _base.categoryId;
+    _otp = _base.valueOf(OtpSetup.fieldKey);
+    _expiresAt = _base.expiresAt;
+    _attachments = List<VaultAttachment>.of(_base.attachments);
     _titleController.addListener(_markDirty);
     _notesController.addListener(_markDirty);
   }
@@ -205,6 +218,46 @@ class _RecordFormPageState extends State<RecordFormPage> {
     });
   }
 
+  Future<void> _addFile() async {
+    try {
+      final file = await const FileGateway().pick(title: 'Add a file');
+      if (file == null || !mounted) {
+        return;
+      }
+      if (file.bytes.length > VaultAttachment.maxBytes) {
+        throw const ValidationException('Files can have up to 10 MB.');
+      }
+      var name = file.name;
+      for (var i = 2; _attachments.any((a) => a.name == name); i++) {
+        name = '($i) ${file.name}';
+      }
+      setState(() {
+        _attachments.add(VaultAttachment(name: name, bytes: file.bytes));
+        _dirty = true;
+      });
+    } catch (error) {
+      if (mounted) {
+        showPnToast(context, safeErrorMessage(error), kind: PnToastKind.error);
+      }
+    }
+  }
+
+  Future<void> _pickExpiry() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _expiresAt?.toLocal() ?? now.add(const Duration(days: 90)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 50),
+    );
+    if (date != null) {
+      setState(() {
+        _expiresAt = DateTime(date.year, date.month, date.day, 23, 59).toUtc();
+        _dirty = true;
+      });
+    }
+  }
+
   void _addTag() {
     final raw = _tagController.text.trim();
     if (raw.isEmpty) {
@@ -236,6 +289,7 @@ class _RecordFormPageState extends State<RecordFormPage> {
       case FieldKind.secret:
       case FieldKind.multiline:
       case FieldKind.codes:
+      case FieldKind.otp:
         return null;
     }
   }
@@ -253,6 +307,17 @@ class _RecordFormPageState extends State<RecordFormPage> {
         value: _fieldControllers[custom.key]?.text ?? custom.value,
       ));
     }
+    if (_otp.isNotEmpty) {
+      fields.add(OtpSetup.toField(_otp));
+    }
+    // Fields that this form doesn't show must not get lost.
+    for (final field in _base.fields) {
+      if (!field.isCustom &&
+          field.key != OtpSetup.fieldKey &&
+          !fields.any((f) => f.key == field.key)) {
+        fields.add(field);
+      }
+    }
     return _base.copyWith(
       title: _titleController.text.trim(),
       fields: fields,
@@ -261,6 +326,9 @@ class _RecordFormPageState extends State<RecordFormPage> {
       favorite: _favorite,
       categoryId: _categoryId,
       clearCategory: _categoryId == null,
+      expiresAt: _expiresAt,
+      clearExpiry: _expiresAt == null,
+      attachments: List<VaultAttachment>.of(_attachments),
       updatedAt: DateTime.now().toUtc(),
     );
   }
@@ -355,7 +423,12 @@ class _RecordFormPageState extends State<RecordFormPage> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final services = AppScope.of(context);
-    final categories = services.vault.document.categories;
+    final document = services.vault.document;
+    final categories = document.visibleCategories.toList()
+      ..sort((a, b) => document
+          .categoryPath(a.id)
+          .toLowerCase()
+          .compareTo(document.categoryPath(b.id).toLowerCase()));
     final strength = _passwordStrength();
 
     return PopScope(
@@ -456,7 +529,10 @@ class _RecordFormPageState extends State<RecordFormPage> {
                                       ),
                                       child: DropdownButtonHideUnderline(
                                         child: DropdownButton<String?>(
-                                          value: _categoryId,
+                                          value: categories.any(
+                                                  (c) => c.id == _categoryId)
+                                              ? _categoryId
+                                              : null,
                                           isExpanded: true,
                                           isDense: true,
                                           dropdownColor: colors.surface,
@@ -481,7 +557,12 @@ class _RecordFormPageState extends State<RecordFormPage> {
                                               (category) =>
                                                   DropdownMenuItem<String?>(
                                                 value: category.id,
-                                                child: Text(category.name),
+                                                child: Text(
+                                                  document.categoryPath(
+                                                      category.id),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -538,6 +619,18 @@ class _RecordFormPageState extends State<RecordFormPage> {
                                 entropyBits: strength.entropyBits,
                               ),
                             ],
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+                          if (widget.type == RecordType.login ||
+                              _otp.isNotEmpty) ...<Widget>[
+                            const PnLabel('One-time code (2FA)'),
+                            OtpSetupRow(
+                              value: _otp,
+                              onChanged: (value) => setState(() {
+                                _otp = value;
+                                _dirty = true;
+                              }),
+                            ),
                             const SizedBox(height: AppSpacing.lg),
                           ],
                           const Divider(),
@@ -646,6 +739,77 @@ class _RecordFormPageState extends State<RecordFormPage> {
                               ),
                             ),
                           ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    PnCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          PnSectionHeader(
+                            title: 'Files',
+                            subtitle: 'Encrypted with the item, up to 10 MB '
+                                'each.',
+                            trailing: PnButton(
+                              label: 'Add file',
+                              icon: Icons.attach_file_rounded,
+                              variant: PnButtonVariant.secondary,
+                              compact: true,
+                              onPressed: _addFile,
+                            ),
+                          ),
+                          for (final file in _attachments)
+                            Row(
+                              children: <Widget>[
+                                Icon(Icons.insert_drive_file_outlined,
+                                    size: 16, color: colors.textMuted),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    '${file.name} · ${formatBytes(file.bytes.length)}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                PnIconButton(
+                                  icon: Icons.delete_outline_rounded,
+                                  tooltip: 'Remove file',
+                                  onPressed: () => setState(() {
+                                    _attachments.remove(file);
+                                    _dirty = true;
+                                  }),
+                                ),
+                              ],
+                            ),
+                          const SizedBox(height: AppSpacing.md),
+                          const Divider(),
+                          const SizedBox(height: AppSpacing.md),
+                          PnSectionHeader(
+                            title: 'Expires',
+                            subtitle: _expiresAt == null
+                                ? 'Never'
+                                : Formats.dateTime(_expiresAt!),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (_expiresAt != null)
+                                  PnIconButton(
+                                    icon: Icons.close_rounded,
+                                    tooltip: 'Never expires',
+                                    onPressed: () => setState(() {
+                                      _expiresAt = null;
+                                      _dirty = true;
+                                    }),
+                                  ),
+                                PnButton(
+                                  label: 'Choose date',
+                                  variant: PnButtonVariant.secondary,
+                                  compact: true,
+                                  onPressed: _pickExpiry,
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),

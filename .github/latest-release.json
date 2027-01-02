@@ -1,16 +1,41 @@
 {
- "tag": "v1.0.1",
- "day": "2026-12-14T10:06:20Z",
+ "tag": "v1.2.0",
+ "day": "2027-01-02T11:09:07Z",
  "notes": [
-  "Automatic update detection against GitHub Releases.",
-  "One-click Windows self-update (AutoUpdateGate).",
-  "Windows build repackaged as PASSNEST-v1.0.1-win64-portable.zip."
+  "KeePass databases. Open, create and edit .kdbx files, and keep several side by side.",
+  "PASSNEST files. A database can also be PASSNEST's own encrypted .passnest file. Save a copy of any database in either format.",
+  "Import from other apps: CSV, KeePass XML, Bitwarden, 1Password, Proton Pass and Enpass exports, .kdbx, .passnest and .pnvault.",
+  "View by website, filter by group and search within a group.",
+  "Local sync between your PC and phone over your own network, encrypted, with a short message when something arrives. It keeps working while PASSNEST is in the tray or background.",
+  "Unlock the PC with your phone.",
+  "One-time codes, passkeys, history, recycle bin, attachments and a password health check.",
+  "Browser extension 1.0 with saving, codes, passkeys and search. Install it from the app."
  ],
  "files": [
   {
-   "name": "PASSNEST-v1.0.1-win64-portable.zip",
-   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.0.1/PASSNEST-v1.0.1-win64-portable.zip",
-   "size": 13689506
+   "name": "PASSNEST-v1.2.0-android.apk",
+   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.2.0/PASSNEST-v1.2.0-android.apk",
+   "size": 47070724
+  },
+  {
+   "name": "PASSNEST-v1.2.0-extension-chromium.zip",
+   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.2.0/PASSNEST-v1.2.0-extension-chromium.zip",
+   "size": 30585
+  },
+  {
+   "name": "PASSNEST-v1.2.0-extension-firefox.xpi",
+   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.2.0/PASSNEST-v1.2.0-extension-firefox.xpi",
+   "size": 30296
+  },
+  {
+   "name": "PASSNEST-v1.2.0-win64-portable.zip",
+   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.2.0/PASSNEST-v1.2.0-win64-portable.zip",
+   "size": 15207018
+  },
+  {
+   "name": "SHA256SUMS.txt",
+   "url": "https://github.com/alimul-avro/PASSNEST/releases/download/v1.2.0/SHA256SUMS.txt",
+   "size": 503
   }
  ]
 }

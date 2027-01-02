@@ -1,0 +1,16 @@
+{
+  "description": "A password manager for Windows and Android that opens KeePass databases and syncs between your own devices. No account, no cloud.",
+  "tagline": "Your passwords stay on your device. Nowhere else.",
+  "tags": [
+    "Flutter",
+    "KDBX",
+    "AES-256"
+  ],
+  "logo": "docs/branding/passnest-logo.png",
+  "colors": [
+    "#0f8f84",
+    "#0c1722"
+  ],
+  "pc": ".github/website/pc.webp",
+  "phone": ".github/website/phone.webp"
+}

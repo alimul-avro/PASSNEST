@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../application/auto_lock_service.dart';
+import '../application/clipboard_service.dart';
 import '../application/vault_controller.dart';
 import '../application/vault_session.dart';
 import '../data/preferences_store.dart';
@@ -20,16 +21,19 @@ class AutofillCoordinator {
     required SettingsController settings,
     required PreferencesStore preferences,
     required String appVersion,
+    ClipboardService? clipboard,
     AndroidAutofillBridge? androidOverride,
     WindowsAutofillBridge? windowsOverride,
   })  : _session = session,
         _vault = vault,
         _autoLock = autoLock,
         _settings = settings,
+        _clipboard = clipboard,
         android = androidOverride ?? AndroidAutofillBridge(),
         windows = windowsOverride ??
             WindowsAutofillBridge(
               session: session,
+              vault: vault,
               autoLock: autoLock,
               preferences: preferences,
               appVersion: appVersion,
@@ -39,6 +43,7 @@ class AutofillCoordinator {
   final VaultController _vault;
   final AutoLockService _autoLock;
   final SettingsController _settings;
+  final ClipboardService? _clipboard;
 
   final AndroidAutofillBridge android;
   final WindowsAutofillBridge windows;
@@ -87,6 +92,9 @@ class AutofillCoordinator {
     );
     if (resolved != null) {
       _autoLock.registerActivity();
+      if (resolved.otp.isNotEmpty) {
+        unawaited(_clipboard?.copy(value: resolved.otp, sensitive: true));
+      }
       unawaited(android.touchActivity(_settings.settings.autoLockDuration));
     }
     return resolved;
